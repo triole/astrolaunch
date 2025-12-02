@@ -7,6 +7,7 @@ type Calc struct {
 	Location tLocation  `json:"location" toml:"location" yaml:"location"`
 	Sun      tSunLight  `json:"sun" toml:"sun" yaml:"sun"`
 	Moon     tMoonLight `json:"moon" toml:"moon" yaml:"moon"`
+	Day      tDay       `json:"day" toml:"day" yaml:"day"`
 }
 
 type tTime struct {
@@ -21,6 +22,10 @@ type tLocation struct {
 
 type tSunLight map[string]time.Time
 type tMoonLight map[string]time.Time
+type tDay struct {
+	Length   time.Duration
+	LengthHR string
+}
 
 func newDataset() (ds Calc) {
 	ds.Sun = make(tSunLight)

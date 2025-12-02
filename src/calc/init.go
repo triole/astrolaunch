@@ -1,6 +1,8 @@
 package calc
 
 import (
+	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -19,6 +21,11 @@ func Init(now time.Time, lat, lon float64) (calc Calc) {
 	res2 := suncalc.GetMoonTimes(now, calc.Location.Lat, calc.Location.Lon, false)
 	calc.Moon["rise"] = res2.Rise
 	calc.Moon["set"] = res2.Set
+	calc.Day.Length = calc.Sun["sunset"].Sub(calc.Sun["sunrise"])
+
+	hours := math.Floor(calc.Day.Length.Hours())
+	minutes := math.Floor(calc.Day.Length.Minutes() - (hours * 60.0))
+	calc.Day.LengthHR = fmt.Sprintf("%2dh %2dm", int(hours), int(minutes))
 	return
 }
 
