@@ -23,8 +23,8 @@ type tLocation struct {
 type tSunLight map[string]time.Time
 type tMoonLight map[string]time.Time
 type tDay struct {
-	Length   time.Duration
-	LengthHR string
+	Length   time.Duration `json:"length" toml:"length" yaml:"length"`
+	LengthHR string        `json:"length_hr" toml:"length_hr" yaml:"length_hr"`
 }
 
 func newDataset() (ds Calc) {
