@@ -34,6 +34,10 @@ Astrolaunch may get other event data in the future. For data listed below are av
   "moon": {
     "rise": "2024-06-01T00:00:00Z",
     "set": "2024-06-01T13:00:00Z"
+  },
+  "day": {
+    "length": 59391240039680,
+    "length_hr": "16h 29m"
   }
 }
 ```
