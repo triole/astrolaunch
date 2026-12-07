@@ -5,34 +5,44 @@ import (
 	"os"
 	"time"
 
-	"github.com/triole/logseal"
 	yaml "gopkg.in/yaml.v3"
 )
 
 func (conf *Conf) ReadConf() {
 	by, err := os.ReadFile(conf.FileName)
-	conf.Lg.IfErrFatal(
-		"can not read file", logseal.F{"path": conf.FileName, "error": err},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"can not read file",
+			map[string]interface{}{"path": conf.FileName, "error": err},
+		)
+	}
 	by, err = conf.templateFile(string(by))
-	conf.Lg.IfErrFatal(
-		"can not expand config variables", logseal.F{"path": conf.FileName, "error": err},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"can not expand config variables",
+			map[string]interface{}{"path": conf.FileName, "error": err},
+		)
+	}
 	err = yaml.Unmarshal(by, &conf.Content)
-	conf.Lg.IfErrFatal(
-		"can not unmarshal config", logseal.F{"path": conf.FileName, "error": err},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"can not unmarshal config",
+			map[string]interface{}{"path": conf.FileName, "error": err},
+		)
+	}
 	for _, op := range conf.Content.Operations {
 		conf.validateOperation(op, conf.FileName)
 	}
 	opsRx := "^(?:" + conf.OpsFilter + ").*\\.ya?ml$"
 	conf.Content.OpsList, err = conf.find(conf.Content.OpsDir, opsRx)
-	conf.Lg.IfErrFatal(
-		"find operations failed",
-		logseal.F{
-			"path": conf.FileName, "opsdir": conf.Content.OpsDir, "error": err,
-		},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"find operations failed",
+			map[string]interface{}{
+				"path": conf.FileName, "opsdir": conf.Content.OpsDir, "error": err,
+			},
+		)
+	}
 }
 
 func (conf *Conf) ReadOps() {
@@ -50,26 +60,35 @@ func (conf *Conf) ReadOps() {
 
 func (conf Conf) readOp(fn string) (op Operation) {
 	by, err := os.ReadFile(fn)
-	conf.Lg.IfErrFatal(
-		"can not read file", logseal.F{"path": conf.FileName, "error": err},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"can not read file",
+			map[string]interface{}{"path": conf.FileName, "error": err},
+		)
+	}
 	by, err = conf.templateFile(string(by))
-	conf.Lg.IfErrFatal(
-		"can not expand config variables", logseal.F{"path": conf.FileName, "error": err},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"can not expand config variables",
+			map[string]interface{}{"path": conf.FileName, "error": err},
+		)
+	}
 	err = yaml.Unmarshal(by, &op)
-	conf.Lg.IfErrFatal(
-		"can not unmarshal config", logseal.F{"path": conf.FileName, "error": err},
-	)
+	if err != nil {
+		conf.Lg.Fatal(
+			"can not unmarshal config",
+			map[string]interface{}{"path": conf.FileName, "error": err},
+		)
+	}
 	conf.validateOperation(op, fn)
 	return
 }
 
 func (conf Conf) validateOperation(op Operation, path string) {
 	if len(op.Exec) == 0 {
-		conf.Lg.IfErrFatal(
+		conf.Lg.Fatal(
 			"operation defines no exec commands",
-			logseal.F{
+			map[string]interface{}{
 				"path": path, "operation_name": op.Name,
 				"error": errors.New("empty exec list"),
 			},
@@ -77,9 +96,9 @@ func (conf Conf) validateOperation(op Operation, path string) {
 	}
 	for idx, cmd := range op.Exec {
 		if len(cmd) == 0 {
-			conf.Lg.IfErrFatal(
+			conf.Lg.Fatal(
 				"operation defines an empty exec command",
-				logseal.F{
+				map[string]interface{}{
 					"path": path, "operation_name": op.Name, "index": idx,
 					"error": errors.New("empty exec command"),
 				},

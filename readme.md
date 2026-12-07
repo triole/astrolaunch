@@ -124,7 +124,6 @@ Flags:
       --log-file="/dev/stdout"    log file
       --log-level="info"          log level
       --log-no-colors             disable output colours, print plain text
-      --log-json                  enable json log, instead of text one
   -n, --dry-run                   dry run, just print operations that would run
 
 Commands:

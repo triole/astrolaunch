@@ -5,6 +5,7 @@ import (
 	"astrolaunch/src/conf"
 	"astrolaunch/src/geo"
 	"astrolaunch/src/launch"
+	"astrolaunch/src/logger"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,31 +15,37 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/triole/logseal"
 )
 
 func main() {
 	parseArgs()
-	lg := logseal.Init(cli.LogLevel, cli.LogFile, cli.LogNoColors, cli.LogJSON)
+	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.LogFile, cli.LogNoColors)
+	if lgErr != nil {
+		fmt.Fprintf(os.Stderr, "can not initialize logger: %v\n", lgErr)
+		os.Exit(1)
+	}
 	execTimeout, timeoutErr := time.ParseDuration(cli.ExecTimeout)
 	if timeoutErr == nil && execTimeout <= 0 {
 		timeoutErr = errors.New("exec timeout must be greater than zero")
 	}
-	lg.IfErrFatal(
-		"invalid exec timeout, use a duration like 30s or 2m",
-		logseal.F{"error": timeoutErr, "value": cli.ExecTimeout},
-	)
+	if timeoutErr != nil {
+		lg.Fatal(
+			"invalid exec timeout, use a duration like 30s or 2m",
+			map[string]interface{}{"error": timeoutErr, "value": cli.ExecTimeout},
+		)
+	}
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
 	cnf.OpsFilter = cli.Ops.Filter
 	cnf.ReadConf()
 	locationSet := false
 	if cli.Action == "exec" && cli.Exec.Location != "" {
 		lat, lon, locErr := parseLocation(cli.Exec.Location)
-		lg.IfErrFatal(
-			"invalid location, use lat:lon",
-			logseal.F{"error": locErr, "value": cli.Exec.Location},
-		)
+		if locErr != nil {
+			lg.Fatal(
+				"invalid location, use lat:lon",
+				map[string]interface{}{"error": locErr, "value": cli.Exec.Location},
+			)
+		}
 		cnf.Content.Location.Lat = lat
 		cnf.Content.Location.Lon = lon
 		locationSet = true
@@ -49,7 +56,7 @@ func main() {
 		cnf.Content.Location.Lon = lon
 		lg.Info(
 			"no location configured, using system timezone",
-			logseal.F{"lat": lat, "lon": lon, "source": source},
+			map[string]interface{}{"lat": lat, "lon": lon, "source": source},
 		)
 	}
 	clc := calc.Init(
@@ -62,10 +69,12 @@ func main() {
 		var res []calc.Calc
 		if cli.Calc.Date != "" {
 			tim, err := time.Parse("20060102", cli.Calc.Date)
-			lg.IfErrFatal(
-				"can not parse date string, use format YYYYMMDD",
-				logseal.F{"error": err, "string": cli.Calc.Date},
-			)
+			if err != nil {
+				lg.Fatal(
+					"can not parse date string, use format YYYYMMDD",
+					map[string]interface{}{"error": err, "string": cli.Calc.Date},
+				)
+			}
 			cnf.SetNow(tim)
 		}
 		for i := 0; i <= cli.Calc.Range; i++ {
@@ -84,12 +93,13 @@ func main() {
 		} else {
 			pprint(res)
 		}
+		lg.Close()
 		os.Exit(0)
 	case "exec":
 		if len(cli.Exec.Cmd) == 0 {
-			lg.IfErrFatal(
+			lg.Fatal(
 				"no command given, provide a command to execute after the flags",
-				logseal.F{"error": errors.New("empty exec command")},
+				map[string]interface{}{"error": errors.New("empty exec command")},
 			)
 		}
 		var op conf.Operation
@@ -104,12 +114,12 @@ func main() {
 	case "ops":
 		cnf.ReadOps()
 		lg.Info(
-			"run "+appName, logseal.F{
+			"run "+appName, map[string]interface{}{
 				"config": cnf.FileName, "log_level": cli.LogLevel,
 			},
 		)
-		lg.Debug("full config", logseal.F{"config": fmt.Sprintf("%+v", cnf)})
-		lg.Debug("astro calculations", logseal.F{"calc": fmt.Sprintf("%+v", clc)})
+		lg.Debug("full config", map[string]interface{}{"config": fmt.Sprintf("%+v", cnf)})
+		lg.Debug("astro calculations", map[string]interface{}{"calc": fmt.Sprintf("%+v", clc)})
 	}
 
 	var programExitCode int
@@ -120,7 +130,8 @@ func main() {
 	} else {
 		programExitCode = la.Run()
 	}
-	lg.Info("done", logseal.F{"occured_errors": programExitCode})
+	lg.Info("done", map[string]interface{}{"occured_errors": programExitCode})
+	lg.Close()
 	os.Exit(normalizeExitCode(programExitCode))
 }
 

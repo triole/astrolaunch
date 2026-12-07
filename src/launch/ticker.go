@@ -5,8 +5,6 @@ import (
 	"astrolaunch/src/conf"
 	"errors"
 	"time"
-
-	"github.com/triole/logseal"
 )
 
 func (la Launch) runTicker(op conf.Operation) int {
@@ -17,9 +15,9 @@ func (la Launch) runTicker(op conf.Operation) int {
 		la.Conf.SetNow(time.Now())
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
-			la.Lg.Warn(
+			la.Lg.Error(
 				"operation skipped to due value fetch error",
-				logseal.F{"error": err, "operation_name": op.Name},
+				map[string]interface{}{"error": err, "operation_name": op.Name},
 			)
 			if errors.Is(err, calc.ErrInvalidSelector) {
 				return 1
@@ -32,7 +30,7 @@ func (la Launch) runTicker(op conf.Operation) int {
 			)
 			la.Lg.Debug(
 				"diff too large, continue to tick",
-				logseal.F{"time": la.Conf.Now.Local, "diff": diff},
+				map[string]interface{}{"time": la.Conf.Now.Local, "diff": diff},
 			)
 			if fits {
 				return 0

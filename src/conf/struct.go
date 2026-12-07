@@ -1,9 +1,8 @@
 package conf
 
 import (
+	"astrolaunch/src/logger"
 	"time"
-
-	"github.com/triole/logseal"
 )
 
 type Conf struct {
@@ -11,7 +10,7 @@ type Conf struct {
 	FileName  string
 	OpsFilter string
 	Content   ConfContent
-	Lg        logseal.Logseal
+	Lg        *logger.Logger
 	DryRun    bool
 }
 

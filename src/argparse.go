@@ -22,9 +22,8 @@ var cli struct {
 	Action      string `kong:"-" enum:"conf,exec,calc" default:"conf"`
 	Conf        string `help:"path to config file" short:"c" default:"${configFile}"`
 	LogFile     string `help:"log file" default:"/dev/stdout"`
-	LogLevel    string `help:"log level" default:"info" enum:"trace,debug,info,error"`
+	LogLevel    string `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
 	LogNoColors bool   `help:"disable output colours, print plain text"`
-	LogJSON     bool   `help:"enable json log, instead of text one"`
 	DryRun      bool   `help:"dry run, just print operations that would run" short:"n"`
 	ExecTimeout string `help:"timeout for each executed command" short:"t" default:"120s"`
 

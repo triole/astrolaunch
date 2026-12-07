@@ -1,0 +1,261 @@
+// Package logger provides a minimal, zero-dependency logging implementation
+// using Go's standard library. Supports log levels, basic file output,
+// and timestamp formatting.
+//
+// Filtering policy: a message is written when its severity is enabled by the
+// configured level.
+//
+//	trace, debug: everything
+//	info:         informational messages and errors, but not warnings
+//	warn:         warnings and errors
+//	error, fatal: errors only
+//
+// Warnings are deliberately not part of the info output: in this tool a
+// warning means an expected problem, such as a plug that does not answer while
+// sweeping a range. The default run therefore stays quiet and --log-level warn
+// surfaces those messages.
+
+package logger
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Level represents log severity
+type Level int
+
+const (
+	TraceLevel Level = iota
+	DebugLevel
+	InfoLevel
+	WarnLevel
+	ErrorLevel
+	FatalLevel
+)
+
+// Logger writes level-filtered, timestamped log lines. It is safe for
+// concurrent use.
+type Logger struct {
+	mu     sync.Mutex
+	level  Level
+	out    io.Writer
+	file   *os.File // file handle for cleanup, nil if stdout/stderr
+	colors bool
+	closed bool // track if already closed
+	format string
+}
+
+// NewLogger creates a logger with the given level and output. A log file that
+// cannot be opened is returned as an error, so the caller decides how to
+// report it instead of the process dying inside the constructor.
+func NewLogger(levelStr string, logFile string, noColors bool) (*Logger, error) {
+	// Parse log level
+	level := InfoLevel
+	switch strings.ToLower(levelStr) {
+	case "trace":
+		level = TraceLevel
+	case "debug":
+		level = DebugLevel
+	case "info":
+		level = InfoLevel
+	case "warn":
+		level = WarnLevel
+	case "error":
+		level = ErrorLevel
+	case "fatal":
+		level = FatalLevel
+	}
+
+	// Set output destination. The standard streams are used directly, so no
+	// file has to exist; any other name is opened for appending.
+	output := os.Stdout
+	file := (*os.File)(nil)
+	switch logFile {
+	case "", "stdout", "/dev/stdout":
+	case "stderr", "/dev/stderr":
+		output = os.Stderr
+	default:
+		f, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		if err != nil {
+			return nil, fmt.Errorf("open log file: %w", err)
+		}
+		output = f
+		file = f // store file handle for later cleanup
+	}
+
+	format := "%-14s %s %-32s %s\n"
+	if noColors {
+		format = "%-5s %s %-32s %s\n"
+	}
+
+	return &Logger{
+		level:  level,
+		out:    output,
+		file:   file,
+		colors: !noColors,
+		format: format,
+	}, nil
+}
+
+// formatTime returns timestamp string
+func formatTime() string {
+	return time.Now().Format("[2006-01-02 15:04:05.000 MST]")
+}
+
+// levelColors maps a log level to its ANSI colour code.
+var levelColors = map[string]string{
+	"TRACE": "\033[37mTRACE\033[0m", // grey
+	"DEBUG": "\033[36mDEBUG\033[0m", // cyan
+	"INFO":  "\033[32mINFO\033[0m",  // green
+	"WARN":  "\033[33mWARN\033[0m",  // yellow
+	"ERROR": "\033[31mERROR\033[0m", // red
+	"FATAL": "\033[31mFATAL\033[0m", // red
+}
+
+// formatFields converts key-value pairs to string. Keys are sorted, so the
+// same fields always produce the same line.
+func formatFields(fields map[string]interface{}) string {
+	if len(fields) == 0 {
+		return ""
+	}
+
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s=%v", k, fields[k]))
+	}
+	return strings.Join(parts, " ")
+}
+
+// colorPrefix returns ANSI color codes if colors enabled
+func (l *Logger) colorPrefix(level string) string {
+	if !l.colors {
+		return level
+	}
+
+	if c, ok := levelColors[level]; ok {
+		return c
+	}
+	return "[" + level + "]"
+}
+
+// shows reports whether a message of severity msg is enabled at the
+// configured level. See the package documentation for the policy.
+func (l *Logger) shows(msg Level) bool {
+	switch l.level {
+	case TraceLevel, DebugLevel:
+		return true
+	case InfoLevel:
+		return msg == InfoLevel || msg >= ErrorLevel
+	case WarnLevel:
+		return msg >= WarnLevel
+	default:
+		return msg >= ErrorLevel
+	}
+}
+
+// SetOutput redirects log output, mainly for tests. It does not close a log
+// file opened by NewLogger.
+func (l *Logger) SetOutput(w io.Writer) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.out = w
+}
+
+// Debug logs a message at debug level
+func (l *Logger) Debug(msg string, fields map[string]interface{}) {
+	if l.shows(DebugLevel) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		fmt.Fprintf(
+			l.out, l.format,
+			l.colorPrefix("DEBUG"), formatTime(), msg, formatFields(fields),
+		)
+	}
+}
+
+// Info logs a message at info level
+func (l *Logger) Info(msg string, fields map[string]interface{}) {
+	if l.shows(InfoLevel) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		fmt.Fprintf(
+			l.out, l.format,
+			l.colorPrefix("INFO"), formatTime(), msg, formatFields(fields),
+		)
+	}
+}
+
+// Warn logs a message at warn level
+func (l *Logger) Warn(msg string, fields map[string]interface{}) {
+	if l.shows(WarnLevel) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		fmt.Fprintf(
+			l.out, l.format,
+			l.colorPrefix("WARN"), formatTime(), msg, formatFields(fields),
+		)
+	}
+}
+
+// Error logs a message at error level
+func (l *Logger) Error(msg string, fields map[string]interface{}) {
+	if l.shows(ErrorLevel) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		fmt.Fprintf(
+			l.out, l.format,
+			l.colorPrefix("ERROR"), formatTime(), msg, formatFields(fields),
+		)
+	}
+}
+
+// Close closes the file handle if a log file was opened.
+// This should be called before program exit to ensure proper cleanup.
+func (l *Logger) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.closed {
+		return nil // already closed
+	}
+	l.closed = true
+
+	if l.file != nil {
+		l.file.Sync() // flush to disk
+		return l.file.Close()
+	}
+	return nil
+}
+
+// Fatal logs a message at fatal level, flushes, and exits.
+func (l *Logger) Fatal(msg string, fields map[string]interface{}) {
+	if l.shows(FatalLevel) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		fmt.Fprintf(
+			l.out, l.format,
+			l.colorPrefix("FATAL"), formatTime(), msg, formatFields(fields),
+		)
+		// Flush output before exit
+		if f, ok := l.out.(interface{ Sync() error }); ok {
+			f.Sync()
+		}
+		// Close file handle if present
+		if l.file != nil {
+			l.file.Close()
+		}
+		os.Exit(1)
+	}
+}

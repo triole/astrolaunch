@@ -3,7 +3,6 @@ package launch
 import (
 	"time"
 
-	"github.com/triole/logseal"
 	str2duration "github.com/xhit/go-str2duration/v2"
 )
 
@@ -15,7 +14,7 @@ func (la Launch) calcRangeDiff(t1, t2 time.Time, preRange, postRange time.Durati
 	b = preSec <= diffSec && diffSec <= postSec
 	la.Lg.Debug(
 		"calc range diff",
-		logseal.F{"t1": t1, "t2": t2, "rpre": preSec, "rpost": postSec, "diff": diffSec},
+		map[string]interface{}{"t1": t1, "t2": t2, "rpre": preSec, "rpost": postSec, "diff": diffSec},
 	)
 	return
 }
@@ -24,7 +23,10 @@ func (la Launch) str2dur(s string, verbose bool) (dur time.Duration, err error) 
 	dur, err = str2duration.ParseDuration(s)
 	if verbose {
 		if err != nil {
-			la.Lg.Warn(err)
+			la.Lg.Error(
+				"invalid duration",
+				map[string]interface{}{"value": s, "error": err},
+			)
 		}
 	}
 	return

@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-
-	"github.com/triole/logseal"
 )
 
 func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err error) {
@@ -14,7 +12,7 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 	inf, err := os.Stat(basedir)
 	if err != nil {
 		conf.Lg.Error(
-			"unable to access folder", logseal.F{
+			"unable to access folder", map[string]interface{}{
 				"path": basedir, "error": err,
 			},
 		)
@@ -24,7 +22,7 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 		err = fmt.Errorf("not a folder: %s", basedir)
 		conf.Lg.Error(
 			"path is not a folder, please provide a directory",
-			logseal.F{"path": basedir, "error": err},
+			map[string]interface{}{"path": basedir, "error": err},
 		)
 		return
 	}
@@ -33,7 +31,7 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 	if err != nil {
 		conf.Lg.Error(
 			"invalid file filter regex",
-			logseal.F{"filter": rxFilter, "error": err},
+			map[string]interface{}{"filter": rxFilter, "error": err},
 		)
 		return
 	}
@@ -45,11 +43,13 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 					filelist = append(filelist, path)
 				}
 			} else {
-				conf.Lg.IfErrInfo("stat file failed", logseal.F{"path": path})
+				conf.Lg.Info("stat file failed", map[string]interface{}{"path": path, "error": err})
 			}
 		}
 		return nil
 	})
-	conf.Lg.IfErrError("find files failed", logseal.F{"path": basedir, "error": err})
+	if err != nil {
+		conf.Lg.Error("find files failed", map[string]interface{}{"path": basedir, "error": err})
+	}
 	return
 }

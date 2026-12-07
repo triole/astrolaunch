@@ -5,8 +5,6 @@ import (
 	"astrolaunch/src/conf"
 	"errors"
 	"time"
-
-	"github.com/triole/logseal"
 )
 
 func (la Launch) WaitAndRun() int {
@@ -28,9 +26,9 @@ func (la Launch) Run() (programExitCode int) {
 			if errors.Is(err, calc.ErrInvalidSelector) {
 				programExitCode = 1
 			}
-			la.Lg.Warn(
+			la.Lg.Error(
 				"operation skipped to due value fetch error",
-				logseal.F{"error": err, "operation_name": op.Name},
+				map[string]interface{}{"error": err, "operation_name": op.Name},
 			)
 		} else {
 			preRange, _ := la.str2dur(op.Range.Pre, true)
@@ -55,12 +53,11 @@ func (la Launch) Run() (programExitCode int) {
 	return
 }
 
-func (la Launch) printOpStatus(op conf.Operation, diff time.Duration, fits bool) (f logseal.F) {
-	f = logseal.F{
+func (la Launch) printOpStatus(op conf.Operation, diff time.Duration, fits bool) map[string]interface{} {
+	return map[string]interface{}{
 		"name": op.Name, "at_str": op.At, "at_time": op.AtTime,
 		"lat": la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
 		"exec": op.Exec, "range": op.Range,
 		"diff": diff, "fits": fits,
 	}
-	return
 }

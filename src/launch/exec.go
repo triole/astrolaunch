@@ -9,8 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"time"
-
-	"github.com/triole/logseal"
 )
 
 const defaultExecTimeout = 120 * time.Second
@@ -64,14 +62,14 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	}
 	by := stdBuffer.Bytes()
 	if err != nil {
-		la.Lg.IfErrError(
+		la.Lg.Error(
 			"exec failed",
-			logseal.F{"cmd": cmdArr, "error": err, "output": string(by)},
+			map[string]interface{}{"cmd": cmdArr, "error": err, "output": string(by)},
 		)
 	} else {
 		la.Lg.Debug(
 			"exec successful",
-			logseal.F{"cmd": cmdArr, "error": err, "output": string(by)},
+			map[string]interface{}{"cmd": cmdArr, "error": err, "output": string(by)},
 		)
 	}
 	return by, exitcode, err
