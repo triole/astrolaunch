@@ -75,3 +75,22 @@ func TestRunRefreshesCalcWhenReady(t *testing.T) {
 		t.Fatalf("Run() = %d, want 0", code)
 	}
 }
+
+func TestRunFailsOnInvalidRange(t *testing.T) {
+	la := Launch{
+		Conf: conf.Conf{Content: conf.ConfContent{
+			Operations: []conf.Operation{{
+				Name:  "invalid range",
+				At:    "sun.dawn",
+				Range: conf.Range{Pre: "nope", Post: "1m"},
+				Exec:  [][]string{{"echo", "x"}},
+			}},
+		}},
+		Calc: calc.Calc{Sun: map[string]time.Time{"dawn": time.Now()}},
+		Lg:   testLogger(t),
+	}
+
+	if code := la.Run(); code != 1 {
+		t.Fatalf("Run() = %d, want 1 for an invalid range", code)
+	}
+}

@@ -102,3 +102,20 @@ func TestRunTickerRunsImmediatelyWithCalcReady(t *testing.T) {
 		t.Fatalf("runTicker() = %d, want 0", code)
 	}
 }
+
+func TestRunTickerFailsOnInvalidRange(t *testing.T) {
+	la := Launch{
+		Calc:    calc.Calc{Sun: map[string]time.Time{"dawn": time.Now()}},
+		Lg:      testLogger(t),
+		MaxWait: time.Hour,
+	}
+
+	code := la.runTicker(conf.Operation{
+		Name:  "invalid range",
+		At:    "sun.dawn",
+		Range: conf.Range{Pre: "nope", Post: "1m"},
+	})
+	if code != 1 {
+		t.Fatalf("runTicker() = %d, want 1 for an invalid range", code)
+	}
+}

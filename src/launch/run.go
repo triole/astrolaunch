@@ -35,8 +35,17 @@ func (la Launch) Run() (programExitCode int) {
 				map[string]any{"error": err, "operation_name": op.Name},
 			)
 		} else {
-			preRange, _ := la.str2dur(op.Range.Pre, true)
-			postRange, _ := la.str2dur(op.Range.Post, true)
+			preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)
+			if rangeErr != nil {
+				if programExitCode == 0 {
+					programExitCode = 1
+				}
+				la.Lg.Error(
+					"operation failed to parse range",
+					map[string]any{"error": rangeErr, "operation_name": op.Name},
+				)
+				continue
+			}
 			diff, fits = la.calcRangeDiff(
 				op.AtTime, la.Conf.Now.UTC, preRange, postRange,
 			)

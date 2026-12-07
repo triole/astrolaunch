@@ -27,8 +27,14 @@ func (la Launch) runTicker(op conf.Operation) int {
 			)
 			return 1
 		} else {
-			preRange, _ := la.str2dur(op.Range.Pre, true)
-			postRange, _ := la.str2dur(op.Range.Post, true)
+			preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)
+			if rangeErr != nil {
+				la.Lg.Error(
+					"operation failed to parse range",
+					map[string]any{"error": rangeErr, "operation_name": op.Name},
+				)
+				return 1
+			}
 			diff, fits := la.calcRangeDiff(
 				op.AtTime, la.Conf.Now.UTC, preRange, postRange,
 			)

@@ -61,8 +61,7 @@ func assertCalcRangeDiff(t1, t2 time.Time, r1, r2 time.Duration, exp bool, t *te
 }
 
 func toDur(str string) (dur time.Duration) {
-	la := new()
-	dur, _ = la.str2dur(str, false)
+	dur, _ = str2dur(str)
 	return
 }
 
@@ -73,4 +72,32 @@ func toTime(str string) (tim time.Time) {
 		fmt.Println("time parse error: " + err.Error())
 	}
 	return
+}
+
+func TestParseRanges(t *testing.T) {
+	pre, post, err := parseRanges("1m", "2h")
+	if err != nil {
+		t.Fatalf("parseRanges valid error: %v", err)
+	}
+	if pre != time.Minute || post != 2*time.Hour {
+		t.Fatalf("parseRanges = %s/%s, want 1m/2h", pre, post)
+	}
+
+	tests := []struct {
+		name string
+		pre  string
+		post string
+	}{
+		{name: "invalid pre", pre: "nope", post: "1m"},
+		{name: "invalid post", pre: "1m", post: "nope"},
+		{name: "negative pre", pre: "-1m", post: "1m"},
+		{name: "negative post", pre: "1m", post: "-1m"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := parseRanges(tc.pre, tc.post); err == nil {
+				t.Fatal("parseRanges() succeeded, want error")
+			}
+		})
+	}
 }
