@@ -22,7 +22,6 @@ var cli struct {
 	Action      string `kong:"-" enum:"conf,exec,calc" default:"conf"`
 	Conf        string `help:"path to config file" short:"c" default:"${configFile}"`
 	LogFile     string `help:"log file" default:"/dev/stdout"`
-	LogMaxBytes int64  `help:"rotate the log file at this size in bytes, 0 disables rotation" default:"0"`
 	LogLevel    string `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
 	LogColor    string `help:"when to use colors: auto, always, never" default:"auto" enum:"auto,always,never"`
 	LogJSON     bool   `help:"enable json log, instead of text one"`

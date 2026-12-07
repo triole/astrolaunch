@@ -32,7 +32,7 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 					filelist = append(filelist, path)
 				}
 			} else {
-				conf.Lg.Warn("stat file failed", map[string]interface{}{"path": path, "error": err})
+				conf.Lg.Warn("stat file failed", map[string]any{"path": path, "error": err})
 			}
 		}
 		return nil

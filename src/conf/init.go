@@ -12,7 +12,7 @@ func Init(confFile string, dryrun bool, lg *logger.Logger) (conf Conf) {
 	if err != nil {
 		lg.Fatal(
 			"unable to determine absolute path",
-			map[string]interface{}{"path": confFile, "error": err},
+			map[string]any{"path": confFile, "error": err},
 		)
 	}
 	conf.FileName = confFile

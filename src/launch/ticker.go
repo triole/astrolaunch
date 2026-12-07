@@ -17,7 +17,7 @@ func (la Launch) runTicker(op conf.Operation) int {
 		if err != nil {
 			la.Lg.Error(
 				"operation skipped to due value fetch error",
-				map[string]interface{}{"error": err, "operation_name": op.Name},
+				map[string]any{"error": err, "operation_name": op.Name},
 			)
 			if errors.Is(err, calc.ErrInvalidSelector) {
 				return 1
@@ -30,7 +30,7 @@ func (la Launch) runTicker(op conf.Operation) int {
 			)
 			la.Lg.Debug(
 				"diff too large, continue to tick",
-				map[string]interface{}{"time": la.Conf.Now.Local, "diff": diff},
+				map[string]any{"time": la.Conf.Now.Local, "diff": diff},
 			)
 			if fits {
 				return 0

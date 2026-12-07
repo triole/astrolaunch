@@ -64,12 +64,12 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	if err != nil {
 		la.Lg.Error(
 			"exec failed",
-			map[string]interface{}{"cmd": cmdArr, "error": err, "output": string(by)},
+			map[string]any{"cmd": cmdArr, "error": err, "output": string(by)},
 		)
 	} else {
 		la.Lg.Debug(
 			"exec successful",
-			map[string]interface{}{"cmd": cmdArr, "error": err, "output": string(by)},
+			map[string]any{"cmd": cmdArr, "error": err, "output": string(by)},
 		)
 	}
 	return by, exitcode, err

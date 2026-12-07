@@ -3,11 +3,14 @@ package logger
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -116,7 +119,7 @@ func TestNewLoggerOpensFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
-	lg.Info("hello", map[string]interface{}{"target": "10.0.0.1"})
+	lg.Info("hello", map[string]any{"target": "10.0.0.1"})
 	if err := lg.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -159,20 +162,21 @@ func TestNewLoggerRejectsUnopenableFile(t *testing.T) {
 }
 
 func TestFormatFieldsSorted(t *testing.T) {
-	lg := &Logger{colors: false}
-	got := lg.formatFields(map[string]interface{}{"zeta": 1, "alpha": "x", "mid": true})
+	got := formatFields(false, map[string]any{"zeta": 1, "alpha": "x", "mid": true})
 	want := "alpha=x mid=true zeta=1"
 	if got != want {
 		t.Fatalf("formatFields = %q, want %q", got, want)
 	}
-	if got := lg.formatFields(nil); got != "" {
+	if got := formatFields(false, nil); got != "" {
 		t.Fatalf("formatFields(nil) = %q, want empty", got)
+	}
+	if got := formatFields(false, map[string]any{"a b": 1, "c=d": 2}); got != `a\x20b=1 c\x3dd=2` {
+		t.Fatalf("formatFields with ambiguous keys = %q", got)
 	}
 }
 
 func TestFormatFieldsColored(t *testing.T) {
-	lg := &Logger{colors: true}
-	got := lg.formatFields(map[string]interface{}{"alpha": "x", "zeta": 1, "mid": true})
+	got := formatFields(true, map[string]any{"alpha": "x", "zeta": 1, "mid": true})
 	for _, want := range []string{
 		ansiDim + "alpha=" + ansiReset + ansiGreen + "x" + ansiReset,
 		ansiDim + "mid=" + ansiReset + ansiMagenta + "true" + ansiReset,
@@ -185,16 +189,13 @@ func TestFormatFieldsColored(t *testing.T) {
 }
 
 func TestColorPrefix(t *testing.T) {
-	plain := &Logger{colors: false}
-	if got := plain.colorPrefix("INFO"); got != "INFO" {
+	if got := colorPrefix(false, "INFO"); got != "INFO" {
 		t.Fatalf("colors off: colorPrefix = %q, want INFO", got)
 	}
-
-	colored := &Logger{colors: true}
-	if got := colored.colorPrefix("WARN"); !strings.Contains(got, "\033[33m") || !strings.Contains(got, "WARN") {
+	if got := colorPrefix(true, "WARN"); !strings.Contains(got, "\033[33m") || !strings.Contains(got, "WARN") {
 		t.Fatalf("colorPrefix = %q, want the yellow WARN prefix", got)
 	}
-	if got := colored.colorPrefix("CUSTOM"); got != "[CUSTOM]" {
+	if got := colorPrefix(true, "CUSTOM"); got != "[CUSTOM]" {
 		t.Fatalf("unknown level: colorPrefix = %q, want [CUSTOM]", got)
 	}
 }
@@ -230,7 +231,7 @@ func TestJSONOutput(t *testing.T) {
 	lg.SetOutput(&buf)
 	t.Cleanup(func() { _ = lg.Close() })
 
-	lg.Info("hello", map[string]interface{}{
+	lg.Info("hello", map[string]any{
 		"alpha": "x",
 		"zeta":  1,
 		"err":   errors.New("boom"),
@@ -238,7 +239,7 @@ func TestJSONOutput(t *testing.T) {
 		"dur":   90 * time.Minute,
 	})
 
-	var entry map[string]interface{}
+	var entry map[string]any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
 		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
 	}
@@ -268,9 +269,9 @@ func TestJSONOutputFallsBackForUnsupportedValue(t *testing.T) {
 	lg.SetOutput(&buf)
 	t.Cleanup(func() { _ = lg.Close() })
 
-	lg.Info("weird", map[string]interface{}{"ch": make(chan int), "ok": "yes"})
+	lg.Info("weird", map[string]any{"ch": make(chan int), "ok": "yes"})
 
-	var entry map[string]interface{}
+	var entry map[string]any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
 		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
 	}
@@ -296,7 +297,7 @@ func TestStringerLoggingDoesNotDeadlock(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		lg.Info("outer", map[string]interface{}{"value": loggingStringer{lg}})
+		lg.Info("outer", map[string]any{"value": loggingStringer{lg}})
 		close(done)
 	}()
 
@@ -332,7 +333,7 @@ func TestMarshalerLoggingDoesNotDeadlock(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		lg.Info("outer", map[string]interface{}{"value": loggingMarshaler{lg}})
+		lg.Info("outer", map[string]any{"value": loggingMarshaler{lg}})
 		close(done)
 	}()
 
@@ -434,12 +435,12 @@ func TestJSONMarshalerRunsOnce(t *testing.T) {
 	t.Cleanup(func() { _ = lg.Close() })
 
 	calls := 0
-	lg.Info("once", map[string]interface{}{"v": countingMarshaler{calls: &calls}})
+	lg.Info("once", map[string]any{"v": countingMarshaler{calls: &calls}})
 	if calls != 1 {
 		t.Fatalf("MarshalJSON called %d times, want 1", calls)
 	}
 
-	var entry map[string]interface{}
+	var entry map[string]any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
 		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
 	}
@@ -449,8 +450,7 @@ func TestJSONMarshalerRunsOnce(t *testing.T) {
 }
 
 func TestTextEscapesControlCharacters(t *testing.T) {
-	lg := &Logger{colors: false}
-	got := lg.formatFields(map[string]interface{}{
+	got := formatFields(false, map[string]any{
 		"key\n": "value\r\x1b[31mred",
 		"err":   errors.New("boom\nfake"),
 		"nul":   "a\tb\x00c\u009b",
@@ -484,9 +484,8 @@ func TestTextMessageEscaped(t *testing.T) {
 }
 
 func TestTimeFieldUsesRFC3339Nano(t *testing.T) {
-	lg := &Logger{colors: false}
 	ts := time.Date(2024, 1, 2, 3, 4, 5, 123456789, time.UTC)
-	got := lg.formatFields(map[string]interface{}{"at": ts})
+	got := formatFields(false, map[string]any{"at": ts})
 	if !strings.Contains(got, "2024-01-02T03:04:05.123456789Z") {
 		t.Fatalf("time field lost precision: %q", got)
 	}
@@ -501,14 +500,14 @@ func TestJSONReservedFieldNames(t *testing.T) {
 	lg.SetOutput(&buf)
 	t.Cleanup(func() { _ = lg.Close() })
 
-	lg.Info("hello", map[string]interface{}{
+	lg.Info("hello", map[string]any{
 		"time":       "caller-time",
 		"level":      "caller-level",
 		"msg":        "caller-msg",
 		"field_time": "existing",
 	})
 
-	var entry map[string]interface{}
+	var entry map[string]any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
 		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
 	}
@@ -609,6 +608,26 @@ func TestCloseReportsFileError(t *testing.T) {
 }
 
 func TestChildOutputAvoidsLogStream(t *testing.T) {
+	// This test swaps the process standard streams, so it must not run in
+	// parallel with other tests.
+	oldOut, oldErr := os.Stdout, os.Stderr
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout, os.Stderr = outW, errW
+	t.Cleanup(func() {
+		os.Stdout, os.Stderr = oldOut, oldErr
+		_ = outW.Close()
+		_ = errW.Close()
+		_ = outR.Close()
+		_ = errR.Close()
+	})
+
 	tests := []struct {
 		name    string
 		json    bool
@@ -657,7 +676,7 @@ func TestJSONOutputAlwaysValid(t *testing.T) {
 	lg.SetOutput(&buf)
 	t.Cleanup(func() { _ = lg.Close() })
 
-	lg.Info("unsupported", map[string]interface{}{
+	lg.Info("unsupported", map[string]any{
 		"chan":         make(chan int),
 		"func":         func() {},
 		"nan":          math.NaN(),
@@ -671,7 +690,7 @@ func TestJSONOutputAlwaysValid(t *testing.T) {
 	if !json.Valid([]byte(line)) {
 		t.Fatalf("invalid JSON: %s", line)
 	}
-	var entry map[string]interface{}
+	var entry map[string]any
 	if err := json.Unmarshal([]byte(line), &entry); err != nil {
 		t.Fatalf("unmarshal: %v\noutput: %s", err, line)
 	}
@@ -682,79 +701,6 @@ func TestJSONOutputAlwaysValid(t *testing.T) {
 		if _, ok := entry[key]; !ok {
 			t.Fatalf("field %q missing: %s", key, line)
 		}
-	}
-}
-
-func TestMaxBytesRotatesLogFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "app.log")
-	lg, err := NewLogger("info", path, false, "never")
-	if err != nil {
-		t.Fatalf("NewLogger: %v", err)
-	}
-	lg.SetMaxBytes(1) // rotate on every record
-	lg.Info("first", nil)
-	lg.Info("second", nil)
-	if err := lg.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	current, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read current log: %v", err)
-	}
-	backup, err := os.ReadFile(path + ".1")
-	if err != nil {
-		t.Fatalf("read rotated log: %v", err)
-	}
-	if !strings.Contains(string(current), "second") {
-		t.Fatalf("current log = %q, want the last record", current)
-	}
-	if strings.Contains(string(current), "first") {
-		t.Fatalf("current log still holds the rotated record: %q", current)
-	}
-	if !strings.Contains(string(backup), "first") {
-		t.Fatalf("rotated log = %q, want the first record", backup)
-	}
-}
-
-func TestMaxBytesDisabledByDefault(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "app.log")
-	lg, err := NewLogger("info", path, false, "never")
-	if err != nil {
-		t.Fatalf("NewLogger: %v", err)
-	}
-	lg.Info("one", nil)
-	lg.Info("two", nil)
-	if err := lg.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	if _, err := os.Stat(path + ".1"); !os.IsNotExist(err) {
-		t.Fatalf("log rotated without a size cap: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read log: %v", err)
-	}
-	if !strings.Contains(string(data), "one") || !strings.Contains(string(data), "two") {
-		t.Fatalf("log = %q, want both records", data)
-	}
-}
-
-func TestMaxBytesIgnoredForStreams(t *testing.T) {
-	var buf strings.Builder
-	lg, err := NewLogger("info", "-", false, "never")
-	if err != nil {
-		t.Fatalf("NewLogger: %v", err)
-	}
-	lg.SetOutput(&buf)
-	lg.SetMaxBytes(1)
-	lg.Info("hello", nil)
-	if err := lg.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if !strings.Contains(buf.String(), "hello") {
-		t.Fatalf("record missing: %q", buf.String())
 	}
 }
 
@@ -783,7 +729,7 @@ func TestTimestampsFollowWriteOrder(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		lg.Info("first", map[string]interface{}{
+		lg.Info("first", map[string]any{
 			"v": blockingStringer{started: started, release: release},
 		})
 	}()
@@ -814,9 +760,7 @@ func recordTime(t *testing.T, line string) time.Time {
 	if start < 0 || end <= start {
 		t.Fatalf("no timestamp in %q", line)
 	}
-	ts, err := time.ParseInLocation(
-		"2006-01-02 15:04:05.000 MST", line[start+1:end], time.Local,
-	)
+	ts, err := time.Parse("2006-01-02 15:04:05.000 -07:00", line[start+1:end])
 	if err != nil {
 		t.Fatalf("parse timestamp %q: %v", line[start+1:end], err)
 	}
@@ -848,13 +792,15 @@ func (w *sequenceWriter) Write([]byte) (int, error) {
 	return 0, err
 }
 
-func TestCloseReportsWriteError(t *testing.T) {
+func TestWriteErrorReportedOnce(t *testing.T) {
 	first := errors.New("first write failed")
 	second := errors.New("second write failed")
 	lg, err := NewLogger("info", "", false, "never")
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
+	var errBuf strings.Builder
+	lg.SetErrorOutput(&errBuf)
 	w := &sequenceWriter{errs: []error{first, second}}
 	lg.SetOutput(w)
 
@@ -862,13 +808,799 @@ func TestCloseReportsWriteError(t *testing.T) {
 	lg.Info("two", nil)
 
 	err = lg.Close()
+	var writeErr *WriteError
+	if !errors.As(err, &writeErr) {
+		t.Fatalf("Close = %v, want *WriteError", err)
+	}
 	if !errors.Is(err, first) {
 		t.Fatalf("Close = %v, want the first write error", err)
 	}
 	if errors.Is(err, second) {
 		t.Fatalf("Close reported the later write error: %v", err)
 	}
+	if err := lg.Close(); err != nil {
+		t.Fatalf("second Close = %v, want nil", err)
+	}
+	got := errBuf.String()
+	if strings.Count(got, "logger write failed") != 1 {
+		t.Fatalf("write failures reported %d times: %q", strings.Count(got, "logger write failed"), got)
+	}
+	if !strings.Contains(got, "first write failed") {
+		t.Fatalf("first write error missing: %q", got)
+	}
+	if strings.Contains(got, "second write failed") {
+		t.Fatalf("later write error reported: %q", got)
+	}
 	if w.n != 2 {
 		t.Fatalf("writer called %d times, want 2", w.n)
+	}
+}
+
+func TestFatalWritesRecordAndExits(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+	var code int
+	lg.exit = func(c int) { code = c }
+
+	lg.Fatal("boom", map[string]any{"k": "v"})
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(buf.String(), "FATAL") || !strings.Contains(buf.String(), "boom") {
+		t.Fatalf("fatal record missing: %q", buf.String())
+	}
+}
+
+func TestFatalCodeUsesGivenStatus(t *testing.T) {
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&strings.Builder{})
+	var code int
+	lg.exit = func(c int) { code = c }
+
+	lg.FatalCode(3, "boom", nil)
+
+	if code != 3 {
+		t.Fatalf("exit code = %d, want 3", code)
+	}
+}
+
+func TestFatalAfterCloseStillReports(t *testing.T) {
+	var errBuf strings.Builder
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&strings.Builder{})
+	lg.SetErrorOutput(&errBuf)
+	var code int
+	lg.exit = func(c int) { code = c }
+
+	if err := lg.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	lg.Fatal("after close", nil)
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "after close") {
+		t.Fatalf("fatal record missing after Close: %q", errBuf.String())
+	}
+}
+
+func TestEnabled(t *testing.T) {
+	info, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	if info.Enabled(DebugLevel) {
+		t.Fatal("debug enabled at info")
+	}
+	if !info.Enabled(InfoLevel) || !info.Enabled(ErrorLevel) || !info.Enabled(FatalLevel) {
+		t.Fatal("enabled level reported as disabled")
+	}
+
+	debug, err := NewLogger("debug", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	if !debug.Enabled(DebugLevel) {
+		t.Fatal("debug disabled at debug")
+	}
+
+	if err := info.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if info.Enabled(ErrorLevel) {
+		t.Fatal("closed logger reported an enabled level")
+	}
+}
+
+func TestSetOutputRecomputesColors(t *testing.T) {
+	lg := &Logger{level: InfoLevel, colors: true, colorMode: "auto", format: "%-14s %s %-32s %s"}
+	var buf strings.Builder
+	lg.SetOutput(&buf)
+
+	if lg.colors {
+		t.Fatal("colors still enabled for a non-terminal writer")
+	}
+	if lg.format != "%-5s %s %-32s %s" {
+		t.Fatalf("format = %q, want the plain layout", lg.format)
+	}
+	lg.Info("plain", nil)
+	if strings.Contains(buf.String(), "\033[") {
+		t.Fatalf("redirected output contains ANSI escapes: %q", buf.String())
+	}
+}
+
+func TestSetOutputKeepsAlwaysColors(t *testing.T) {
+	lg := &Logger{level: InfoLevel, colorMode: "always"}
+	var buf strings.Builder
+	lg.SetOutput(&buf)
+	if !lg.colors {
+		t.Fatal("always mode lost after SetOutput")
+	}
+}
+
+type stringerValue struct{ v string }
+
+func (s stringerValue) String() string { return "stringer:" + s.v }
+
+type marshalerStringer struct{}
+
+func (marshalerStringer) String() string               { return "stringer" }
+func (marshalerStringer) MarshalJSON() ([]byte, error) { return []byte(`"marshaler"`), nil }
+
+func TestJSONHonorsStringer(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+	lg.Info("values", map[string]any{
+		"s": stringerValue{v: "x"},
+		"m": marshalerStringer{},
+	})
+
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
+	}
+	if entry["s"] != "stringer:x" {
+		t.Fatalf("stringer field = %#v, want stringer:x", entry["s"])
+	}
+	if entry["m"] != "marshaler" {
+		t.Fatalf("marshaler field = %#v, want marshaler", entry["m"])
+	}
+}
+
+type panickingStringer struct{}
+
+func (panickingStringer) String() string { panic("string panic") }
+
+type panickingMarshaler struct{}
+
+func (panickingMarshaler) MarshalJSON() ([]byte, error) { panic("marshal panic") }
+
+func TestValuePanicsAreContained(t *testing.T) {
+	t.Run("text", func(t *testing.T) {
+		var buf strings.Builder
+		lg, err := NewLogger("info", "", false, "never")
+		if err != nil {
+			t.Fatalf("NewLogger: %v", err)
+		}
+		lg.SetOutput(&buf)
+		lg.Info("panic", map[string]any{"v": panickingStringer{}})
+		if !strings.Contains(buf.String(), "<panic: string panic>") {
+			t.Fatalf("panic was not contained: %q", buf.String())
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		var buf strings.Builder
+		lg, err := NewLogger("info", "", true, "never")
+		if err != nil {
+			t.Fatalf("NewLogger: %v", err)
+		}
+		lg.SetOutput(&buf)
+		lg.Info("panic", map[string]any{"v": panickingMarshaler{}})
+
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
+			t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
+		}
+		if s, ok := entry["v"].(string); !ok || !strings.Contains(s, "marshal panic") {
+			t.Fatalf("panic field = %#v, want a panic description", entry["v"])
+		}
+	})
+}
+
+func TestSameFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	f1, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f1.Close()
+	f2, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f2.Close()
+	fi1, err := f1.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi2, err := f2.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameFileInfo(fi1, fi2) {
+		t.Fatal("two handles on the same file reported as different")
+	}
+
+	f3, err := os.Create(filepath.Join(dir, "g"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f3.Close()
+	fi3, err := f3.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sameFileInfo(fi1, fi3) {
+		t.Fatal("different files reported as the same")
+	}
+	if sameFileInfo(nil, fi1) || sameFileInfo(fi1, nil) {
+		t.Fatal("a nil FileInfo was reported as the same")
+	}
+}
+
+func TestChildOutputRecognizesDuplicatedStdout(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("needs /dev/fd")
+	}
+	lg, err := NewLogger("info", "/dev/fd/1", true, "never")
+	if err != nil {
+		t.Skipf("cannot open /dev/fd/1: %v", err)
+	}
+	t.Cleanup(func() { _ = lg.Close() })
+	if got := lg.ChildOutput(); got != os.Stderr {
+		t.Fatalf("ChildOutput() = %v, want stderr for a duplicated stdout", got)
+	}
+}
+
+func TestSetOutputConcurrentWithLogging(t *testing.T) {
+	var a, b strings.Builder
+	lg, err := NewLogger("info", "", false, "auto")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&a)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			lg.Info("msg", map[string]any{"i": i})
+		}
+	}()
+	for i := 0; i < 100; i++ {
+		lg.SetOutput(&b)
+		lg.SetOutput(&a)
+	}
+	wg.Wait()
+}
+
+func TestWriteNoticeEscapesNewlines(t *testing.T) {
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	var errBuf strings.Builder
+	lg.SetErrorOutput(&errBuf)
+	lg.SetOutput(&sequenceWriter{errs: []error{errors.New("boom\nfake")}})
+
+	lg.Info("lost", nil)
+	_ = lg.Close()
+
+	got := errBuf.String()
+	if strings.Count(got, "\n") != 1 {
+		t.Fatalf("notice contains raw newlines: %q", got)
+	}
+	if !strings.Contains(got, `boom\nfake`) {
+		t.Fatalf("notice not escaped: %q", got)
+	}
+}
+
+type pair struct {
+	Pre  string
+	Post string
+}
+
+func TestTextCompositeMatchesJSON(t *testing.T) {
+	var textBuf strings.Builder
+	tlg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	tlg.SetOutput(&textBuf)
+	tlg.Info("op", map[string]any{"range": pair{"2m", "4h"}})
+	if !strings.Contains(textBuf.String(), `range={"Pre":"2m","Post":"4h"}`) {
+		t.Fatalf("text composite = %q, want JSON form", textBuf.String())
+	}
+
+	var jsonBuf strings.Builder
+	jlg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	jlg.SetOutput(&jsonBuf)
+	jlg.Info("op", map[string]any{"range": pair{"2m", "4h"}})
+
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(jsonBuf.String())), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	r, ok := entry["range"].(map[string]any)
+	if !ok || r["Pre"] != "2m" || r["Post"] != "4h" {
+		t.Fatalf("JSON composite = %#v", entry["range"])
+	}
+}
+
+func TestWriteErrorCombinesCloseError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.log")
+	lg, err := NewLogger("info", path, false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetErrorOutput(&strings.Builder{})
+
+	if err := lg.file.Close(); err != nil {
+		t.Fatalf("external close: %v", err)
+	}
+	lg.Info("lost", nil)
+
+	err = lg.Close()
+	var writeErr *WriteError
+	if !errors.As(err, &writeErr) {
+		t.Fatalf("Close = %v, want *WriteError", err)
+	}
+	if writeErr.Err == nil {
+		t.Fatal("WriteError.Err is nil")
+	}
+	if writeErr.CloseErr == nil {
+		t.Fatal("WriteError.CloseErr is nil, want the close failure")
+	}
+	if got := writeErr.Error(); !strings.Contains(got, "close failed") {
+		t.Fatalf("WriteError.Error() = %q, want a close failure", got)
+	}
+	if !errors.Is(err, writeErr.Err) {
+		t.Fatalf("errors.Is(%v, %v) = false", err, writeErr.Err)
+	}
+	if err := lg.Close(); err != nil {
+		t.Fatalf("second Close = %v, want nil", err)
+	}
+}
+
+func TestFatalWithFailingWriter(t *testing.T) {
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	var errBuf strings.Builder
+	lg.SetErrorOutput(&errBuf)
+	lg.SetOutput(&sequenceWriter{errs: []error{errors.New("boom")}})
+	var code int
+	lg.exit = func(c int) { code = c }
+
+	lg.Fatal("fatal", nil)
+
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "logger write failed") {
+		t.Fatalf("write failure not reported: %q", errBuf.String())
+	}
+}
+
+func TestFatalCodeExitsWhenFiltered(t *testing.T) {
+	lg := &Logger{level: FatalLevel + 1}
+	var code int
+	lg.exit = func(c int) { code = c }
+
+	lg.FatalCode(7, "ignored", nil)
+
+	if code != 7 {
+		t.Fatalf("exit code = %d, want 7", code)
+	}
+}
+
+func TestZeroValueLogger(t *testing.T) {
+	var lg Logger
+	lg.Info("no panic", nil) // must be a no-op without an output
+
+	var errBuf strings.Builder
+	lg.SetErrorOutput(&errBuf)
+	var code int
+	lg.exit = func(c int) { code = c }
+
+	lg.FatalCode(2, "fatal", nil)
+
+	if code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+	if !strings.Contains(errBuf.String(), "fatal") {
+		t.Fatalf("fatal record missing: %q", errBuf.String())
+	}
+}
+
+func TestChildOutputUnknownDestination(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.log")
+	lg, err := NewLogger("info", path, true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	if err := lg.file.Close(); err != nil {
+		t.Fatalf("external close: %v", err)
+	}
+	t.Cleanup(func() { _ = lg.Close() })
+
+	if got := lg.ChildOutput(); got != os.Stderr {
+		t.Fatalf("ChildOutput() = %v, want stderr when the destination is unknown", got)
+	}
+}
+
+func TestWriteErrorNil(t *testing.T) {
+	var werr *WriteError
+	if werr.Error() != "log write failed" {
+		t.Fatalf("nil WriteError.Error() = %q", werr.Error())
+	}
+	if (&WriteError{}).Error() != "log write failed" {
+		t.Fatalf("empty WriteError.Error() = %q", (&WriteError{}).Error())
+	}
+	if len(werr.Unwrap()) != 0 {
+		t.Fatalf("nil WriteError.Unwrap() = %v", werr.Unwrap())
+	}
+}
+
+func TestNoticeJSONMode(t *testing.T) {
+	lg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	var errBuf strings.Builder
+	lg.SetErrorOutput(&errBuf)
+	lg.SetOutput(&sequenceWriter{errs: []error{errors.New("boom\nfake")}})
+
+	lg.Info("lost", nil)
+	_ = lg.Close()
+
+	line := strings.TrimSpace(errBuf.String())
+	if !json.Valid([]byte(line)) {
+		t.Fatalf("notice is not JSON: %q", line)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(line), &entry); err != nil {
+		t.Fatalf("unmarshal notice: %v", err)
+	}
+	if entry["level"] != "error" {
+		t.Fatalf("notice level = %#v", entry["level"])
+	}
+	msg, _ := entry["msg"].(string)
+	if !strings.Contains(msg, "logger write failed") {
+		t.Fatalf("notice msg = %q", msg)
+	}
+}
+
+type textStringer struct{}
+
+func (textStringer) String() string               { return "S" }
+func (textStringer) MarshalText() ([]byte, error) { return []byte("T"), nil }
+
+func TestTextHonorsTextMarshaler(t *testing.T) {
+	var textBuf strings.Builder
+	tlg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	tlg.SetOutput(&textBuf)
+	tlg.Info("x", map[string]any{"v": textStringer{}})
+	if !strings.Contains(textBuf.String(), `v="T"`) {
+		t.Fatalf("text value = %q, want the text encoding", textBuf.String())
+	}
+
+	var jsonBuf strings.Builder
+	jlg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	jlg.SetOutput(&jsonBuf)
+	jlg.Info("x", map[string]any{"v": textStringer{}})
+
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(jsonBuf.String())), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if entry["v"] != "T" {
+		t.Fatalf("JSON value = %#v, want T", entry["v"])
+	}
+}
+
+func TestTextEscapesUnicodeControls(t *testing.T) {
+	got := escapeText("a\u2028b\u2029c\u202ed\u200fe")
+	for _, raw := range []string{"\u2028", "\u2029", "\u202e", "\u200f"} {
+		if strings.Contains(got, raw) {
+			t.Fatalf("text still contains %q: %q", raw, got)
+		}
+	}
+	for _, want := range []string{`\u2028`, `\u2029`, `\u202e`, `\u200f`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("text %q does not contain %q", got, want)
+		}
+	}
+}
+
+func TestRecordUsesSnapshotDestination(t *testing.T) {
+	var a, b strings.Builder
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&a)
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lg.Info("first", map[string]any{
+			"v": blockingStringer{started: started, release: release},
+		})
+	}()
+	<-started
+	lg.SetOutput(&b)
+	close(release)
+	<-done
+
+	if !strings.Contains(a.String(), "first") {
+		t.Fatalf("record was not written to the snapshot destination: a=%q b=%q", a.String(), b.String())
+	}
+	if strings.Contains(b.String(), "first") {
+		t.Fatalf("record leaked to the new destination: %q", b.String())
+	}
+}
+
+func BenchmarkLoggerText(b *testing.B) {
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		b.Fatal(err)
+	}
+	lg.SetOutput(io.Discard)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		lg.Info("benchmark", map[string]any{"n": i})
+	}
+}
+
+func BenchmarkLoggerJSON(b *testing.B) {
+	lg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		b.Fatal(err)
+	}
+	lg.SetOutput(io.Discard)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		lg.Info("benchmark", map[string]any{"n": i})
+	}
+}
+
+func TestTextKeepsNonASCII(t *testing.T) {
+	plain := "héllo 日本語 Привет"
+	if got := escapeText(plain); got != plain {
+		t.Fatalf("escapeText(%q) = %q, want unchanged", plain, got)
+	}
+
+	mixed := "héllo 日本語\nnext"
+	got := escapeText(mixed)
+	if !strings.Contains(got, "héllo 日本語") {
+		t.Fatalf("non-ASCII text was escaped: %q", got)
+	}
+	if !strings.Contains(got, `\n`) {
+		t.Fatalf("newline was not escaped: %q", got)
+	}
+}
+
+func TestFatalUsesSnapshotDestination(t *testing.T) {
+	var a, b strings.Builder
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&a)
+	lg.exit = func(int) {}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lg.Fatal("fatal", map[string]any{
+			"v": blockingStringer{started: started, release: release},
+		})
+	}()
+	<-started
+	lg.SetOutput(&b)
+	close(release)
+	<-done
+
+	if !strings.Contains(a.String(), "fatal") {
+		t.Fatalf("fatal record was not written to the snapshot destination: a=%q b=%q", a.String(), b.String())
+	}
+	if strings.Contains(b.String(), "fatal") {
+		t.Fatalf("fatal record leaked to the new destination: %q", b.String())
+	}
+}
+
+func TestChildOutputClosedStdout(t *testing.T) {
+	old := os.Stdout
+	f, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = f
+	t.Cleanup(func() { os.Stdout = old })
+
+	lg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	t.Cleanup(func() { _ = lg.Close() })
+
+	if got := lg.ChildOutput(); got != os.Stderr {
+		t.Fatalf("ChildOutput() = %v, want stderr when stdout cannot be identified", got)
+	}
+}
+
+func TestSyncCloseOnClosedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.log")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	err = syncClose(f)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if n := strings.Count(err.Error(), "file already closed"); n != 1 {
+		t.Fatalf("diagnostic repeated %d times: %v", n, err)
+	}
+}
+
+type formatterValue struct{ V string }
+
+func (formatterValue) Format(s fmt.State, verb rune) { fmt.Fprint(s, "formatted") }
+
+func TestFormatterValuesMatch(t *testing.T) {
+	var textBuf strings.Builder
+	tlg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	tlg.SetOutput(&textBuf)
+	tlg.Info("x", map[string]any{"v": formatterValue{V: "x"}})
+	if !strings.Contains(textBuf.String(), `v={"V":"x"}`) {
+		t.Fatalf("text value = %q, want JSON form", textBuf.String())
+	}
+
+	var jsonBuf strings.Builder
+	jlg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	jlg.SetOutput(&jsonBuf)
+	jlg.Info("x", map[string]any{"v": formatterValue{V: "x"}})
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(jsonBuf.String())), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	r, ok := entry["v"].(map[string]any)
+	if !ok || r["V"] != "x" {
+		t.Fatalf("JSON value = %#v", entry["v"])
+	}
+}
+
+func TestTextEscapesFormatControls(t *testing.T) {
+	got := escapeText("a\u200bb\u2060c\ufeffd")
+	for _, raw := range []string{"\u200b", "\u2060", "\ufeff"} {
+		if strings.Contains(got, raw) {
+			t.Fatalf("text still contains %q: %q", raw, got)
+		}
+	}
+	for _, want := range []string{`\u200b`, `\u2060`, `\ufeff`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("text %q does not contain %q", got, want)
+		}
+	}
+}
+
+func TestFatalFilteredClosesFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.log")
+	lg, err := NewLogger("info", path, false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.mu.Lock()
+	lg.level = FatalLevel + 1
+	lg.mu.Unlock()
+	lg.exit = func(int) {}
+
+	lg.FatalCode(1, "ignored", nil)
+
+	lg.mu.Lock()
+	closed := lg.closed
+	lg.mu.Unlock()
+	if !closed {
+		t.Fatal("logger was not closed")
+	}
+}
+
+func TestFatalNullSnapshotStillReported(t *testing.T) {
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(nil)
+	var errBuf strings.Builder
+	lg.SetErrorOutput(&errBuf)
+	lg.exit = func(int) {}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lg.Fatal("fatal", map[string]any{
+			"v": blockingStringer{started: started, release: release},
+		})
+	}()
+	<-started
+	// The record was snapshotted with a nil destination; switching output now
+	// must not cause the fatal record to be dropped.
+	lg.SetOutput(&strings.Builder{})
+	close(release)
+	<-done
+
+	if !strings.Contains(errBuf.String(), "fatal") {
+		t.Fatalf("fatal record lost after destination change: %q", errBuf.String())
+	}
+}
+
+func TestTextReplacesInvalidUTF8(t *testing.T) {
+	raw := string([]byte{0xff})
+	if got := escapeText(raw); got != "\uFFFD" {
+		t.Fatalf("escapeText(%q) = %q, want U+FFFD", raw, got)
+	}
+	mixed := escapeText(raw + "\n")
+	if mixed != "\uFFFD\\n" {
+		t.Fatalf("escapeText(invalid + newline) = %q, want U+FFFD + \\n", mixed)
 	}
 }

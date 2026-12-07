@@ -13,21 +13,21 @@ func (conf *Conf) ReadConf() {
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not read file",
-			map[string]interface{}{"path": conf.FileName, "error": err},
+			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
 	by, err = conf.templateFile(string(by))
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not expand config variables",
-			map[string]interface{}{"path": conf.FileName, "error": err},
+			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
 	err = yaml.Unmarshal(by, &conf.Content)
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not unmarshal config",
-			map[string]interface{}{"path": conf.FileName, "error": err},
+			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
 	for _, op := range conf.Content.Operations {
@@ -38,7 +38,7 @@ func (conf *Conf) ReadConf() {
 	if err != nil {
 		conf.Lg.Fatal(
 			"find operations failed",
-			map[string]interface{}{
+			map[string]any{
 				"path": conf.FileName, "opsdir": conf.Content.OpsDir, "error": err,
 			},
 		)
@@ -63,21 +63,21 @@ func (conf Conf) readOp(fn string) (op Operation) {
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not read file",
-			map[string]interface{}{"path": conf.FileName, "error": err},
+			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
 	by, err = conf.templateFile(string(by))
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not expand config variables",
-			map[string]interface{}{"path": conf.FileName, "error": err},
+			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
 	err = yaml.Unmarshal(by, &op)
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not unmarshal config",
-			map[string]interface{}{"path": conf.FileName, "error": err},
+			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
 	conf.validateOperation(op, fn)
@@ -88,7 +88,7 @@ func (conf Conf) validateOperation(op Operation, path string) {
 	if len(op.Exec) == 0 {
 		conf.Lg.Fatal(
 			"operation defines no exec commands",
-			map[string]interface{}{
+			map[string]any{
 				"path": path, "operation_name": op.Name,
 				"error": errors.New("empty exec list"),
 			},
@@ -98,7 +98,7 @@ func (conf Conf) validateOperation(op Operation, path string) {
 		if len(cmd) == 0 {
 			conf.Lg.Fatal(
 				"operation defines an empty exec command",
-				map[string]interface{}{
+				map[string]any{
 					"path": path, "operation_name": op.Name, "index": idx,
 					"error": errors.New("empty exec command"),
 				},

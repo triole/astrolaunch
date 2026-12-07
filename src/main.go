@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func main() {
@@ -24,7 +25,6 @@ func main() {
 		fmt.Fprintf(os.Stderr, "can not initialize logger: %v\n", lgErr)
 		os.Exit(1)
 	}
-	lg.SetMaxBytes(cli.LogMaxBytes)
 	execTimeout, timeoutErr := time.ParseDuration(cli.ExecTimeout)
 	if timeoutErr == nil && execTimeout <= 0 {
 		timeoutErr = errors.New("exec timeout must be greater than zero")
@@ -32,7 +32,7 @@ func main() {
 	if timeoutErr != nil {
 		lg.Fatal(
 			"invalid exec timeout, use a duration like 30s or 2m",
-			map[string]interface{}{"error": timeoutErr, "value": cli.ExecTimeout},
+			map[string]any{"error": timeoutErr, "value": cli.ExecTimeout},
 		)
 	}
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
@@ -44,7 +44,7 @@ func main() {
 		if locErr != nil {
 			lg.Fatal(
 				"invalid location, use lat:lon",
-				map[string]interface{}{"error": locErr, "value": cli.Exec.Location},
+				map[string]any{"error": locErr, "value": cli.Exec.Location},
 			)
 		}
 		cnf.Content.Location.Lat = lat
@@ -57,7 +57,7 @@ func main() {
 		cnf.Content.Location.Lon = lon
 		lg.Info(
 			"no location configured, using system timezone",
-			map[string]interface{}{"lat": lat, "lon": lon, "source": source},
+			map[string]any{"lat": lat, "lon": lon, "source": source},
 		)
 	}
 	clc := calc.Init(
@@ -73,7 +73,7 @@ func main() {
 			if err != nil {
 				lg.Fatal(
 					"can not parse date string, use format YYYYMMDD",
-					map[string]interface{}{"error": err, "string": cli.Calc.Date},
+					map[string]any{"error": err, "string": cli.Calc.Date},
 				)
 			}
 			cnf.SetNow(tim)
@@ -94,15 +94,13 @@ func main() {
 		} else {
 			pprint(res)
 		}
-		if err := lg.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "log close failed: %v\n", err)
-		}
+		closeLogger(lg)
 		os.Exit(0)
 	case "exec":
 		if len(cli.Exec.Cmd) == 0 {
 			lg.Fatal(
 				"no command given, provide a command to execute after the flags",
-				map[string]interface{}{"error": errors.New("empty exec command")},
+				map[string]any{"error": errors.New("empty exec command")},
 			)
 		}
 		var op conf.Operation
@@ -117,12 +115,14 @@ func main() {
 	case "ops":
 		cnf.ReadOps()
 		lg.Info(
-			"run "+appName, map[string]interface{}{
+			"run "+appName, map[string]any{
 				"config": cnf.FileName, "log_level": cli.LogLevel,
 			},
 		)
-		lg.Debug("full config", map[string]interface{}{"config": fmt.Sprintf("%+v", cnf)})
-		lg.Debug("astro calculations", map[string]interface{}{"calc": fmt.Sprintf("%+v", clc)})
+		if lg.Enabled(logger.DebugLevel) {
+			lg.Debug("full config", map[string]any{"config": fmt.Sprintf("%+v", cnf)})
+			lg.Debug("astro calculations", map[string]any{"calc": fmt.Sprintf("%+v", clc)})
+		}
 	}
 
 	var programExitCode int
@@ -133,14 +133,73 @@ func main() {
 	} else {
 		programExitCode = la.Run()
 	}
-	lg.Info("done", map[string]interface{}{"occured_errors": programExitCode})
-	if err := lg.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "log close failed: %v\n", err)
-	}
+	lg.Info("done", map[string]any{"occured_errors": programExitCode})
+	closeLogger(lg)
 	os.Exit(normalizeExitCode(programExitCode))
 }
 
-func pprint(i interface{}) {
+// closeFailure returns the message to report for a failed Close, or "" when
+// the failure was already reported when it happened.
+func closeFailure(err error) string {
+	var writeErr *logger.WriteError
+	if errors.As(err, &writeErr) {
+		if writeErr.CloseErr == nil {
+			return ""
+		}
+		return writeErr.CloseErr.Error()
+	}
+	return err.Error()
+}
+
+// closeLogger reports log shutdown failures.
+func closeLogger(lg *logger.Logger) {
+	if err := lg.Close(); err != nil {
+		reportClose(err)
+	}
+}
+
+// reportClose reports a failed Close, skipping a write failure that the logger
+// already reported when it happened.
+func reportClose(err error) {
+	msg := closeFailure(err)
+	if msg == "" {
+		return
+	}
+	if cli.LogJSON {
+		line, _ := json.Marshal(map[string]any{
+			"time":  time.Now().Format(time.RFC3339Nano),
+			"level": "error",
+			"msg":   "log close failed: " + msg,
+		})
+		fmt.Fprintln(os.Stderr, string(line))
+		return
+	}
+	fmt.Fprintf(os.Stderr, "log close failed: %s\n", escapeCloseMessage(msg))
+}
+
+// escapeCloseMessage keeps a shutdown diagnostic on one line.
+func escapeCloseMessage(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if unicode.IsControl(r) {
+				fmt.Fprintf(&b, `\x%02x`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	return b.String()
+}
+
+func pprint(i any) {
 	s, _ := json.MarshalIndent(i, "", "  ")
 	fmt.Println(string(s))
 }

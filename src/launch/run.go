@@ -28,7 +28,7 @@ func (la Launch) Run() (programExitCode int) {
 			}
 			la.Lg.Error(
 				"operation skipped to due value fetch error",
-				map[string]interface{}{"error": err, "operation_name": op.Name},
+				map[string]any{"error": err, "operation_name": op.Name},
 			)
 		} else {
 			preRange, _ := la.str2dur(op.Range.Pre, true)
@@ -53,8 +53,8 @@ func (la Launch) Run() (programExitCode int) {
 	return
 }
 
-func (la Launch) printOpStatus(op conf.Operation, diff time.Duration, fits bool) map[string]interface{} {
-	return map[string]interface{}{
+func (la Launch) printOpStatus(op conf.Operation, diff time.Duration, fits bool) map[string]any {
+	return map[string]any{
 		"name": op.Name, "at_str": op.At, "at_time": op.AtTime,
 		"lat": la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
 		"exec": op.Exec, "range": op.Range,

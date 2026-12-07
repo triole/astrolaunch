@@ -112,7 +112,8 @@ astrolaunch ops -f test
 
 `--log-json` applies to astrolaunch's own log records only. For `exec`, place it before the child command; flags after the command are passed through. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 
-Log levels are severity thresholds: `--log-level info` (the default) shows info, warnings, and errors; `warn` drops info records; `error` shows only errors and fatals; `fatal` shows only fatal records. `trace` adds trace records below `debug`. `--log-max-bytes` rotates a log file once to `<file>.1` when the next record would exceed that size; `0` (the default) leaves it unlimited. Standard streams are never rotated.
+Log levels are severity thresholds: `--log-level info` (the default) shows info, warnings, and errors; `warn` drops info records; `error` shows only errors and fatals; `fatal` shows only fatal records. `trace` adds trace records below `debug`.
+Notices about the logger's own failures (write and close) always go to stderr, even with `--log-file`, and are not filtered by `--log-level`.
 
 Text colors default to `auto`: enabled only for terminals, disabled for files and pipes or when `NO_COLOR` is set. Use `--log-color=always` or `--log-color=never` to override.
 
@@ -128,8 +129,6 @@ Flags:
   -c, --conf="/home/ole/.conf/astrolaunch/conf.yaml"
                                   path to config file
       --log-file="/dev/stdout"    log file
-      --log-max-bytes=0           rotate the log file at this size in bytes,
-                                  0 disables rotation
       --log-level="info"          log level
       --log-color="auto"          when to use colors: auto, always, never
       --log-json                  enable json log, instead of text one

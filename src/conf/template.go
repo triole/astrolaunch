@@ -14,7 +14,7 @@ func (conf Conf) templateFile(str string) (by []byte, err error) {
 	buf := &bytes.Buffer{}
 	templ, err := template.New("conf").Parse(str)
 	if err == nil {
-		templ.Execute(buf, map[string]interface{}{
+		templ.Execute(buf, map[string]any{
 			"confdir": filepath.Dir(conf.pabs(conf.FileName)),
 			"CONFDIR": filepath.Dir(conf.pabs(conf.FileName)),
 			"SELFDIR": filepath.Dir(conf.pabs(conf.FileName)),
