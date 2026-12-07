@@ -29,9 +29,16 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 		return
 	}
 
-	rxf, _ := regexp.Compile(rxFilter)
+	rxf, err := regexp.Compile(rxFilter)
+	if err != nil {
+		conf.Lg.Error(
+			"invalid file filter regex",
+			logseal.F{"filter": rxFilter, "error": err},
+		)
+		return
+	}
 	err = filepath.Walk(basedir, func(path string, f os.FileInfo, err error) error {
-		if rxf.MatchString(path) {
+		if rxf.MatchString(filepath.Base(path)) {
 			inf, err := os.Stat(path)
 			if err == nil {
 				if !inf.IsDir() {

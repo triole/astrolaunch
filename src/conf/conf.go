@@ -25,7 +25,8 @@ func (conf *Conf) ReadConf() {
 	for _, op := range conf.Content.Operations {
 		conf.validateOperation(op, conf.FileName)
 	}
-	conf.Content.OpsList, err = conf.find(conf.Content.OpsDir, conf.OpsFilter+".*\\.yam?l$")
+	opsRx := "^(?:" + conf.OpsFilter + ").*\\.ya?ml$"
+	conf.Content.OpsList, err = conf.find(conf.Content.OpsDir, opsRx)
 	conf.Lg.IfErrFatal(
 		"find operations failed",
 		logseal.F{
