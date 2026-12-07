@@ -40,7 +40,7 @@ func TestLevelFiltering(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.level, func(t *testing.T) {
 			var buf strings.Builder
-			lg, err := NewLogger(tc.level, "", true, false)
+			lg, err := NewLogger(tc.level, "", false)
 			if err != nil {
 				t.Fatalf("NewLogger: %v", err)
 			}
@@ -66,7 +66,7 @@ func TestLevelFiltering(t *testing.T) {
 
 func TestUnknownLevelFallsBackToInfo(t *testing.T) {
 	var buf strings.Builder
-	lg, err := NewLogger("nonsense", "", true, false)
+	lg, err := NewLogger("nonsense", "", false)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestUnknownLevelFallsBackToInfo(t *testing.T) {
 
 func TestNewLoggerOpensFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plg.log")
-	lg, err := NewLogger("info", path, true, false)
+	lg, err := NewLogger("info", path, false)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -100,15 +100,19 @@ func TestNewLoggerOpensFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read log: %v", err)
 	}
-	if got := string(content); !strings.Contains(got, "hello") || !strings.Contains(got, "target=10.0.0.1") {
+	got := string(content)
+	if !strings.Contains(got, "hello") || !strings.Contains(got, "target=10.0.0.1") {
 		t.Fatalf("log file content = %q", got)
+	}
+	if strings.Contains(got, "\033[") {
+		t.Fatalf("file output contains ANSI escapes: %q", got)
 	}
 }
 
 func TestNewLoggerRejectsUnopenableFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "plg.log")
 
-	lg, err := NewLogger("info", path, true, false)
+	lg, err := NewLogger("info", path, false)
 	if err == nil {
 		t.Fatal("expected an error for a log file in a missing directory")
 	}
@@ -163,7 +167,7 @@ func TestColorPrefix(t *testing.T) {
 
 func TestNewLoggerStreamsNeedNoFile(t *testing.T) {
 	for _, name := range []string{"", "stdout", "/dev/stdout"} {
-		lg, err := NewLogger("info", name, true, false)
+		lg, err := NewLogger("info", name, false)
 		if err != nil {
 			t.Fatalf("NewLogger(%q): %v", name, err)
 		}
@@ -173,7 +177,7 @@ func TestNewLoggerStreamsNeedNoFile(t *testing.T) {
 	}
 
 	for _, name := range []string{"stderr", "/dev/stderr"} {
-		lg, err := NewLogger("info", name, true, false)
+		lg, err := NewLogger("info", name, false)
 		if err != nil {
 			t.Fatalf("NewLogger(%q): %v", name, err)
 		}
@@ -185,7 +189,7 @@ func TestNewLoggerStreamsNeedNoFile(t *testing.T) {
 
 func TestJSONOutput(t *testing.T) {
 	var buf strings.Builder
-	lg, err := NewLogger("info", "", true, true)
+	lg, err := NewLogger("info", "", true)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -219,7 +223,7 @@ func TestJSONOutput(t *testing.T) {
 
 func TestJSONOutputFallsBackForUnsupportedValue(t *testing.T) {
 	var buf strings.Builder
-	lg, err := NewLogger("info", "", true, true)
+	lg, err := NewLogger("info", "", true)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -246,7 +250,7 @@ func (s loggingStringer) String() string {
 
 func TestStringerLoggingDoesNotDeadlock(t *testing.T) {
 	var buf strings.Builder
-	lg, err := NewLogger("info", "", true, false)
+	lg, err := NewLogger("info", "", false)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -282,7 +286,7 @@ func (m loggingMarshaler) MarshalJSON() ([]byte, error) {
 
 func TestMarshalerLoggingDoesNotDeadlock(t *testing.T) {
 	var buf strings.Builder
-	lg, err := NewLogger("info", "", true, true)
+	lg, err := NewLogger("info", "", true)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -306,5 +310,48 @@ func TestMarshalerLoggingDoesNotDeadlock(t *testing.T) {
 	}
 	if !strings.Contains(out, `"msg":"outer"`) {
 		t.Fatalf("outer log missing: %q", out)
+	}
+}
+
+func TestColorsEnabled(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+
+	if !colorsEnabled(true) {
+		t.Fatal("colors should be enabled on a terminal")
+	}
+	if colorsEnabled(false) {
+		t.Fatal("colors should be disabled for non-terminals")
+	}
+
+	t.Setenv("NO_COLOR", "1")
+	if colorsEnabled(true) {
+		t.Fatal("NO_COLOR should disable colors")
+	}
+}
+
+func TestIsTerminal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "out")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if isTerminal(f) {
+		t.Fatal("regular file reported as terminal")
+	}
+
+	var buf strings.Builder
+	if isTerminal(&buf) {
+		t.Fatal("strings.Builder reported as terminal")
+	}
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if isTerminal(r) {
+		t.Fatal("pipe reported as terminal")
 	}
 }

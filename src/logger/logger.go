@@ -64,7 +64,7 @@ type Logger struct {
 // NewLogger creates a logger with the given level and output. A log file that
 // cannot be opened is returned as an error, so the caller decides how to
 // report it instead of the process dying inside the constructor.
-func NewLogger(levelStr string, logFile string, noColors bool, jsonOutput bool) (*Logger, error) {
+func NewLogger(levelStr string, logFile string, jsonOutput bool) (*Logger, error) {
 	// Parse log level
 	level := InfoLevel
 	switch strings.ToLower(levelStr) {
@@ -100,7 +100,8 @@ func NewLogger(levelStr string, logFile string, noColors bool, jsonOutput bool) 
 	}
 
 	format := "%-14s %s %-32s %s"
-	if noColors {
+	colors := colorsEnabled(isTerminal(output))
+	if !colors {
 		format = "%-5s %s %-32s %s"
 	}
 
@@ -108,10 +109,32 @@ func NewLogger(levelStr string, logFile string, noColors bool, jsonOutput bool) 
 		level:      level,
 		out:        output,
 		file:       file,
-		colors:     !noColors,
+		colors:     colors,
 		jsonOutput: jsonOutput,
 		format:     format,
 	}, nil
+}
+
+// colorsEnabled reports whether ANSI colors should be emitted. Colors are off
+// when NO_COLOR is set or when the destination is not a terminal.
+func colorsEnabled(tty bool) bool {
+	if os.Getenv("NO_COLOR") != "" {
+		return false
+	}
+	return tty
+}
+
+// isTerminal reports whether w is a character device (typically a terminal).
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
 }
 
 // formatTime returns timestamp string

@@ -24,7 +24,7 @@ func Init(conf conf.Conf, calc calc.Calc, lg *logger.Logger) (la Launch) {
 }
 
 func new() (la Launch) {
-	la.Lg, _ = logger.NewLogger("info", "", true, false)
+	la.Lg, _ = logger.NewLogger("info", "", false)
 	la.Timeout = defaultExecTimeout
 	return
 }

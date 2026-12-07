@@ -112,6 +112,8 @@ astrolaunch ops -f test
 
 `--log-json` applies to astrolaunch's own log records only. For `exec`, place it before the child command; flags after the command are passed through. Output produced by the child command is not converted to JSON.
 
+Text colors are enabled only when the log destination is a terminal. They are disabled automatically for files and pipes, or when `NO_COLOR` is set.
+
 ## Help
 
 ```go mdox-exec="r -h"
@@ -125,7 +127,6 @@ Flags:
                                   path to config file
       --log-file="/dev/stdout"    log file
       --log-level="info"          log level
-      --log-no-colors             disable output colours, print plain text
       --log-json                  enable json log, instead of text one
   -n, --dry-run                   dry run, just print operations that would run
 
