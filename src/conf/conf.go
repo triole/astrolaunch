@@ -1,6 +1,7 @@
 package conf
 
 import (
+	"errors"
 	"os"
 	"time"
 
@@ -21,6 +22,9 @@ func (conf *Conf) ReadConf() {
 	conf.Lg.IfErrFatal(
 		"can not unmarshal config", logseal.F{"path": conf.FileName, "error": err},
 	)
+	for _, op := range conf.Content.Operations {
+		conf.validateOperation(op, conf.FileName)
+	}
 	conf.Content.OpsList, err = conf.find(conf.Content.OpsDir, conf.OpsFilter+".*\\.yam?l$")
 	conf.Lg.IfErrFatal(
 		"find operations failed",
@@ -56,7 +60,31 @@ func (conf Conf) readOp(fn string) (op Operation) {
 	conf.Lg.IfErrFatal(
 		"can not unmarshal config", logseal.F{"path": conf.FileName, "error": err},
 	)
+	conf.validateOperation(op, fn)
 	return
+}
+
+func (conf Conf) validateOperation(op Operation, path string) {
+	if len(op.Exec) == 0 {
+		conf.Lg.IfErrFatal(
+			"operation defines no exec commands",
+			logseal.F{
+				"path": path, "operation_name": op.Name,
+				"error": errors.New("empty exec list"),
+			},
+		)
+	}
+	for idx, cmd := range op.Exec {
+		if len(cmd) == 0 {
+			conf.Lg.IfErrFatal(
+				"operation defines an empty exec command",
+				logseal.F{
+					"path": path, "operation_name": op.Name, "index": idx,
+					"error": errors.New("empty exec command"),
+				},
+			)
+		}
+	}
 }
 
 func (conf *Conf) SetNow(tim time.Time) {

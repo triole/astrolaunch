@@ -5,6 +5,7 @@ import (
 	"astrolaunch/src/conf"
 	"astrolaunch/src/launch"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -51,6 +52,12 @@ func main() {
 		}
 		os.Exit(0)
 	case "exec":
+		if len(cli.Exec.Cmd) == 0 {
+			lg.IfErrFatal(
+				"no command given, provide a command to execute after the flags",
+				logseal.F{"error": errors.New("empty exec command")},
+			)
+		}
 		var op conf.Operation
 		op.Exec = [][]string{cli.Exec.Cmd}
 		op.At = cli.Exec.At
