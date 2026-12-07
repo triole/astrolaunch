@@ -81,7 +81,7 @@ default_range:
   post: 10m
 ```
 
-`operations_dir` is the directory scanned for operation files. Config files are expanded as Go templates first; `{{.SELFDIR}}` (or `{{.CONFDIR}}`) is the directory containing the main config file. `default_range` supplies `pre` and `post` for operations that omit them.
+`operations_dir` is the directory scanned for operation files. It may be omitted when operations are defined inline in the main config. Config files are expanded as Go templates first; `{{.SELFDIR}}` (or `{{.CONFDIR}}`) is the directory containing the main config file. `default_range` supplies `pre` and `post` for operations that omit them.
 
 `location` is optional. If it is missing, or if both values are zero, astrolaunch derives a location from the system timezone using `/usr/share/zoneinfo/zone.tab`, falling back to the current UTC offset when no zone table is available.
 
@@ -99,6 +99,8 @@ exec:
 ```
 
 `astrolaunch ops -f test` limits the run to operation files whose names match the regex filter. Each entry in `exec` is one argv list and is run without a shell.
+
+Operations can also be defined inline in the main config under `operations:`. When `operations_dir` is empty, `ops` runs only those inline operations.
 
 ## Usage examples
 

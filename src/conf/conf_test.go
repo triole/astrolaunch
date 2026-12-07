@@ -80,15 +80,10 @@ default_range:
 	}
 }
 
-func TestReadOpsAppliesDefaultsToInlineOperations(t *testing.T) {
+func TestReadOpsAppliesDefaultsToInlineOperationsWithoutOpsDir(t *testing.T) {
 	dir := t.TempDir()
-	opsDir := filepath.Join(dir, "ops")
-	if err := os.Mkdir(opsDir, 0700); err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(dir, "conf.yaml")
-	writeTestFile(t, path, `operations_dir: "`+filepath.ToSlash(opsDir)+`"
-default_range:
+	writeTestFile(t, path, `default_range:
   pre: 1m
   post: 2h
 operations:

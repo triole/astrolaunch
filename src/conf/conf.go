@@ -1,6 +1,7 @@
 package conf
 
 import (
+	"errors"
 	"os"
 	"time"
 
@@ -36,6 +37,20 @@ func (conf *Conf) ReadOps() {
 	for i := range conf.Content.Operations {
 		conf.applyDefaults(&conf.Content.Operations[i])
 		conf.validateOperation(conf.Content.Operations[i], conf.FileName)
+	}
+
+	conf.Content.OpsList = nil
+	if conf.Content.OpsDir == "" {
+		if len(conf.Content.Operations) == 0 {
+			conf.Lg.Fatal(
+				"no operations configured",
+				map[string]any{
+					"path":  conf.FileName,
+					"error": errors.New("operations_dir is empty and no inline operations are defined"),
+				},
+			)
+		}
+		return
 	}
 
 	opsRx := "^(?:" + conf.OpsFilter + ").*\\.ya?ml$"
