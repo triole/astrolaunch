@@ -35,7 +35,7 @@ var cli struct {
 
 	Exec struct {
 		Cmd      []string `help:"command line to run; quote the whole command and repeat --cmd for multiple operations" short:"x" sep:"none"`
-		At       string   `help:"event at which exec should trigger" short:"a"`
+		At       string   `help:"event at which exec should trigger (required)" short:"a"`
 		Location string   `help:"location as lat:lon; when set, exec skips the config file; otherwise use the config location or the system timezone" short:"l"`
 		Pre      string   `help:"pre range" short:"p" default:"2m"`
 		Post     string   `help:"post range" short:"q" default:"5m"`

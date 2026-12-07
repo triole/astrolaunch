@@ -64,3 +64,20 @@ func TestInitSetsDefaultMaxWait(t *testing.T) {
 		t.Fatalf("MaxWait = %s, want %s", la.MaxWait, defaultMaxWait)
 	}
 }
+
+func TestRunTickerFailsOnUnavailableEvent(t *testing.T) {
+	la := Launch{
+		Calc:    calc.Calc{Sun: map[string]time.Time{"rise": {}}},
+		Lg:      testLogger(t),
+		MaxWait: time.Hour,
+	}
+
+	code := la.runTicker(conf.Operation{
+		Name:  "test",
+		At:    "sun.rise",
+		Range: conf.Range{Pre: "1m", Post: "1m"},
+	})
+	if code != 1 {
+		t.Fatalf("runTicker() = %d, want 1 for an unavailable event", code)
+	}
+}

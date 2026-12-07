@@ -1,9 +1,7 @@
 package launch
 
 import (
-	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
-	"errors"
 	"time"
 )
 
@@ -24,12 +22,10 @@ func (la Launch) runTicker(op conf.Operation) int {
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
 			la.Lg.Error(
-				"operation skipped due to value fetch error",
+				"operation failed to resolve event",
 				map[string]any{"error": err, "operation_name": op.Name},
 			)
-			if errors.Is(err, calc.ErrInvalidSelector) {
-				return 1
-			}
+			return 1
 		} else {
 			preRange, _ := la.str2dur(op.Range.Pre, true)
 			postRange, _ := la.str2dur(op.Range.Post, true)

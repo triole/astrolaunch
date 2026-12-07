@@ -1,9 +1,7 @@
 package launch
 
 import (
-	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
-	"errors"
 	"time"
 )
 
@@ -29,11 +27,11 @@ func (la Launch) Run() (programExitCode int) {
 		la.Conf.SetNow(time.Now())
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
-			if errors.Is(err, calc.ErrInvalidSelector) {
+			if programExitCode == 0 {
 				programExitCode = 1
 			}
 			la.Lg.Error(
-				"operation skipped due to value fetch error",
+				"operation failed to resolve event",
 				map[string]any{"error": err, "operation_name": op.Name},
 			)
 		} else {
