@@ -2,21 +2,29 @@ package launch
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
-	"syscall"
 
 	"github.com/triole/logseal"
 )
 
 func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err error) {
 	for _, cmdArr := range cmds {
-		if !la.Conf.DryRun {
-			output, exitcode, err = la.runCmd(cmdArr)
+		if la.Conf.DryRun {
+			continue
+		}
+		out, code, cmdErr := la.runCmd(cmdArr)
+		output = out
+		if cmdErr != nil && err == nil {
+			err = cmdErr
+		}
+		if code != 0 && exitcode == 0 {
+			exitcode = code
 		}
 	}
-	return output, exitcode, err
+	return
 }
 
 func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
@@ -31,10 +39,11 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	cmd.Stdout = mw
 	cmd.Stderr = mw
 	if err = cmd.Run(); err != nil {
-		if exiterr, ok := err.(*exec.ExitError); ok {
-			// the program has exited with an exit code != 0
-			if status, ok := exiterr.Sys().(syscall.WaitStatus); ok {
-				exitcode = status.ExitStatus()
+		exitcode = 1
+		var exiterr *exec.ExitError
+		if errors.As(err, &exiterr) {
+			if code := exiterr.ExitCode(); code > 0 {
+				exitcode = code
 			}
 		}
 	}

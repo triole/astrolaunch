@@ -88,7 +88,7 @@ func main() {
 		programExitCode = la.Run()
 	}
 	lg.Info("done", logseal.F{"occured_errors": programExitCode})
-	os.Exit(programExitCode)
+	os.Exit(normalizeExitCode(programExitCode))
 }
 
 func pprint(i interface{}) {
@@ -105,4 +105,16 @@ func printEventKeys(prefix string, events map[string]time.Time) {
 	for _, k := range keys {
 		fmt.Printf("%s.%s\n", prefix, k)
 	}
+}
+
+// normalizeExitCode keeps the process status in the 0-255 range; on Unix a
+// larger value is truncated, so a nonzero code could otherwise become 0.
+func normalizeExitCode(code int) int {
+	if code < 0 {
+		return 1
+	}
+	if code > 255 {
+		return 255
+	}
+	return code
 }

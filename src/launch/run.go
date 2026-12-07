@@ -34,8 +34,13 @@ func (la Launch) Run() (programExitCode int) {
 			)
 			if fits {
 				la.Lg.Info("exec operation", la.printOpStatus(op, diff, fits))
-				_, exitcode, _ := la.execute(op.Exec)
-				programExitCode += exitcode
+				_, exitcode, execErr := la.execute(op.Exec)
+				if execErr != nil && exitcode == 0 {
+					exitcode = 1
+				}
+				if exitcode != 0 && programExitCode == 0 {
+					programExitCode = exitcode
+				}
 			} else {
 				la.Lg.Info("skip operation", la.printOpStatus(op, diff, fits))
 			}
