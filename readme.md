@@ -107,12 +107,13 @@ exec:
 astrolaunch calc -d 20241112
 astrolaunch calc -d 20241112 -r 3
 
-# execute command given as cli arg
-astrolaunch exec -a sun.dawn -p 1m -q 2h ls -la /tmp
-astrolaunch exec --log-level debug --log-json -w -a sun.dawn -p 1m -q 1m ls -la /tmp
+# execute commands given as cli args; repeat --cmd for multiple operations
+astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
+astrolaunch exec --log-level debug --log-json -w -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
+astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
 
 # override the config location for one run
-astrolaunch exec -l 55.520006:13.404954 -a sun.dawn -p 1m -q 2h date
+astrolaunch exec -l 55.520006:13.404954 -a sun.dawn -p 1m -q 2h --cmd 'date'
 
 # process config file and run operations defined in there
 astrolaunch ops -f test
@@ -121,9 +122,11 @@ astrolaunch ops -f test
 astrolaunch list
 ```
 
-`-w` makes `exec` wait until the event window is reached; without it, `exec` exits without running the command when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
+`-w` makes `exec` wait until the event window is reached; without it, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
 
-`--log-json` applies to astrolaunch's own log records only. For `exec`, place it before the child command; flags after the command are passed through. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
+`exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same event. Each value is split into argv with shell-like quoting (single and double quotes, backslash escapes), without variable expansion, globbing, or a shell.
+
+`--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 
 Log levels are severity thresholds: `--log-level info` (the default) shows info, warnings, and errors; `warn` drops info records; `error` shows only errors and fatals; `fatal` shows only fatal records. `trace` adds trace records below `debug`.
 Notices about the logger's own failures (write and close) always go to stderr, even with `--log-file`, and are not filtered by `--log-level`.
@@ -150,7 +153,7 @@ Flags:
 
 Commands:
   calc       print astro calculation for a certain date
-  exec       execute given command, if event trigger matches, exit if not
+  exec       execute given commands, if event trigger matches, exit if not
   ops        load operations specified in config file and execute them or not
   list       list available astro events
   version    display version

@@ -99,16 +99,17 @@ func main() {
 	case "exec":
 		if len(cli.Exec.Cmd) == 0 {
 			lg.Fatal(
-				"no command given, provide a command to execute after the flags",
+				"no command given, use --cmd",
 				map[string]any{"error": errors.New("empty exec command")},
 			)
 		}
-		var op conf.Operation
-		op.Exec = [][]string{cli.Exec.Cmd}
-		op.At = cli.Exec.At
-		op.Range.Pre = cli.Exec.Pre
-		op.Range.Post = cli.Exec.Post
-		cnf.Content.Operations = append(cnf.Content.Operations, op)
+		ops, err := execOperations(
+			cli.Exec.Cmd, cli.Exec.At, cli.Exec.Pre, cli.Exec.Post,
+		)
+		if err != nil {
+			lg.Fatal("invalid exec command", map[string]any{"error": err})
+		}
+		cnf.Content.Operations = append(cnf.Content.Operations, ops...)
 	case "list":
 		printEventKeys("sun", clc.Sun)
 		printEventKeys("moon", clc.Moon)
@@ -247,4 +248,31 @@ func parseLocation(value string) (lat, lon float64, err error) {
 		return 0, 0, fmt.Errorf("longitude %v out of range [-180, 180]", lon)
 	}
 	return lat, lon, nil
+}
+
+// execOperations turns each --cmd value into its own operation, so multiple
+// commands can run at the same event in one invocation.
+func execOperations(
+	cmds []string, at, pre, post string,
+) ([]conf.Operation, error) {
+	ops := make([]conf.Operation, 0, len(cmds))
+	for i, raw := range cmds {
+		argv, err := splitCommand(raw)
+		if err != nil {
+			return nil, fmt.Errorf("command %d: %w", i+1, err)
+		}
+		if len(argv) == 0 {
+			return nil, fmt.Errorf("command %d is empty", i+1)
+		}
+		if argv[0] == "" {
+			return nil, fmt.Errorf("command %d has an empty executable", i+1)
+		}
+		ops = append(ops, conf.Operation{
+			Name:  fmt.Sprintf("cmd%d", i+1),
+			At:    at,
+			Range: conf.Range{Pre: pre, Post: post},
+			Exec:  [][]string{argv},
+		})
+	}
+	return ops, nil
 }

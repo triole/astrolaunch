@@ -34,14 +34,14 @@ var cli struct {
 	} `cmd:"" help:"print astro calculation for a certain date"`
 
 	Exec struct {
-		Cmd      []string `help:"command to run; astrolaunch flags must come before the command, later flags are passed through" arg:"" optional:"" passthrough:""`
+		Cmd      []string `help:"command to run; repeat --cmd for multiple operations" short:"x" sep:"none"`
 		At       string   `help:"event at which exec should trigger" short:"a"`
 		Location string   `help:"location as lat:lon, overrides the config location; if no location is configured (or it is 0:0), derive it from the system timezone" short:"l"`
 		Pre      string   `help:"pre range" short:"p" default:"2m"`
 		Post     string   `help:"post range" short:"q" default:"5m"`
 		Wait     bool     `help:"wait until astro date met, default is to do nothing in case it isn't" short:"w"`
 		Max      string   `help:"max wait time, only relevant together with -w" default:"6h"`
-	} `cmd:"" help:"execute given command, if event trigger matches, exit if not"`
+	} `cmd:"" help:"execute given commands, if event trigger matches, exit if not"`
 
 	Ops struct {
 		Filter string `help:"only execute operations whose conf files match the regex filter" short:"f" default:".*"`
