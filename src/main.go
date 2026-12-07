@@ -62,14 +62,8 @@ func main() {
 		var op conf.Operation
 		op.Exec = [][]string{cli.Exec.Cmd}
 		op.At = cli.Exec.At
-		op.Range.Pre = cnf.Content.DefaultRange.Pre
-		op.Range.Post = cnf.Content.DefaultRange.Post
-		if cli.Exec.Pre != "" {
-			op.Range.Pre = cli.Exec.Pre
-		}
-		if cli.Exec.Post != "" {
-			op.Range.Post = cli.Exec.Post
-		}
+		op.Range.Pre = cli.Exec.Pre
+		op.Range.Post = cli.Exec.Post
 		cnf.Content.Operations = append(cnf.Content.Operations, op)
 	case "list":
 		printEventKeys("sun", clc.Sun)
