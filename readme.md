@@ -53,7 +53,7 @@ Besides your `location`, the operations to run are configured in a configuration
 | range | window around the event: the `pre` and `post` durations         |
 | exec  | list of commands to execute                                     |
 
-Only `exec` is required. An operation whose `at` selector is invalid, or whose event is unavailable for the current date and location, does not run and makes the invocation exit nonzero. Invalid `pre`/`post` duration strings are also configuration errors and exit nonzero. If `pre` or `post` is omitted for an operation, the corresponding value from `default_range` is used.
+`exec` and `at` are required. An operation whose `at` selector is invalid, or whose event is unavailable for the current date and location, does not run and makes the invocation exit nonzero. Invalid `pre`/`post` duration strings are also configuration errors and exit nonzero. If `pre` or `post` is omitted for an operation, the corresponding value from `default_range` is used.
 
 ### At
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"astrolaunch/src/calc"
 	str2duration "github.com/xhit/go-str2duration/v2"
 )
 
@@ -20,12 +21,18 @@ func ValidateRange(label, value string) error {
 }
 
 func validateOperationValues(op Operation) error {
+	if _, _, err := calc.ParseSelector(op.At); err != nil {
+		return fmt.Errorf("invalid at selector: %w", err)
+	}
 	if len(op.Exec) == 0 {
 		return errors.New("operation defines no exec commands")
 	}
 	for idx, cmd := range op.Exec {
 		if len(cmd) == 0 {
 			return fmt.Errorf("operation defines an empty exec command at index %d", idx)
+		}
+		if cmd[0] == "" {
+			return fmt.Errorf("operation defines an empty executable at index %d", idx)
 		}
 	}
 	if err := ValidateRange("pre", op.Range.Pre); err != nil {

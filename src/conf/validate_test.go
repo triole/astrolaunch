@@ -20,6 +20,7 @@ func TestValidateRange(t *testing.T) {
 
 func TestValidateOperationValues(t *testing.T) {
 	valid := Operation{
+		At:    "sun.dawn",
 		Exec:  [][]string{{"date"}},
 		Range: Range{Pre: "1m", Post: "2h"},
 	}
@@ -33,19 +34,39 @@ func TestValidateOperationValues(t *testing.T) {
 	}{
 		{
 			name: "no exec",
-			op:   Operation{Range: Range{Pre: "1m", Post: "2h"}},
+			op:   Operation{At: "sun.dawn", Range: Range{Pre: "1m", Post: "2h"}},
 		},
 		{
 			name: "empty command",
-			op:   Operation{Exec: [][]string{{}}, Range: Range{Pre: "1m", Post: "2h"}},
+			op:   Operation{At: "sun.dawn", Exec: [][]string{{}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
+			name: "empty executable",
+			op:   Operation{At: "sun.dawn", Exec: [][]string{{""}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
+			name: "empty at",
+			op:   Operation{Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
+			name: "malformed at",
+			op:   Operation{At: "dawn", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
+			name: "unknown source",
+			op:   Operation{At: "mars.dawn", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
+			name: "empty event",
+			op:   Operation{At: "sun.", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
 		},
 		{
 			name: "invalid pre",
-			op:   Operation{Exec: [][]string{{"date"}}, Range: Range{Pre: "nope", Post: "2h"}},
+			op:   Operation{At: "sun.dawn", Exec: [][]string{{"date"}}, Range: Range{Pre: "nope", Post: "2h"}},
 		},
 		{
 			name: "negative post",
-			op:   Operation{Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "-1m"}},
+			op:   Operation{At: "sun.dawn", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "-1m"}},
 		},
 	}
 	for _, tc := range tests {
