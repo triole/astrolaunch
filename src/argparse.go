@@ -26,7 +26,6 @@ var cli struct {
 	LogNoColors bool   `help:"disable output colours, print plain text"`
 	LogJSON     bool   `help:"enable json log, instead of text one"`
 	DryRun      bool   `help:"dry run, just print operations that would run" short:"n"`
-	VersionFlag bool   `help:"display version" short:"V"`
 
 	Calc struct {
 		Date  string `help:"print astro calculation for a certain date, format: YYYYMMDD, [use with -a]" short:"d"`

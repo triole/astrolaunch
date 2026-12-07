@@ -121,7 +121,6 @@ Flags:
       --log-no-colors             disable output colours, print plain text
       --log-json                  enable json log, instead of text one
   -n, --dry-run                   dry run, just print operations that would run
-  -V, --version-flag              display version
 
 Commands:
   calc       print astro calculation for a certain date
