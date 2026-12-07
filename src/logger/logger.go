@@ -40,9 +40,17 @@ const (
 	FatalLevel
 )
 
+// noCopy marks a type as non-copyable. go vet's copylocks analyzer reports
+// copies of values that embed it.
+type noCopy struct{}
+
+func (*noCopy) Lock()   {}
+func (*noCopy) Unlock() {}
+
 // Logger writes level-filtered, timestamped log lines. It is safe for
-// concurrent use.
+// concurrent use, but must not be copied after first use.
 type Logger struct {
+	noCopy     noCopy
 	mu         sync.Mutex
 	level      Level
 	out        io.Writer
