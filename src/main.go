@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/triole/logseal"
@@ -71,12 +72,8 @@ func main() {
 		}
 		cnf.Content.Operations = append(cnf.Content.Operations, op)
 	case "list":
-		for k := range clc.Sun {
-			fmt.Printf("sun.%s\n", k)
-		}
-		for k := range clc.Moon {
-			fmt.Printf("moon.%s\n", k)
-		}
+		printEventKeys("sun", clc.Sun)
+		printEventKeys("moon", clc.Moon)
 	case "ops":
 		cnf.OpsFilter = cli.Ops.Filter
 		cnf.ReadOps()
@@ -103,4 +100,15 @@ func main() {
 func pprint(i interface{}) {
 	s, _ := json.MarshalIndent(i, "", "  ")
 	fmt.Println(string(s))
+}
+
+func printEventKeys(prefix string, events map[string]time.Time) {
+	keys := make([]string, 0, len(events))
+	for k := range events {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Printf("%s.%s\n", prefix, k)
+	}
 }
