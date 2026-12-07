@@ -62,6 +62,7 @@ type Logger struct {
 	format     string
 	maxBytes   int64 // rotate the log file at this size, 0 disables
 	size       int64 // bytes written to the current log file
+	writeErr   error // first write failure, reported by Close
 }
 
 // NewLogger creates a logger with the given level and output. An unknown level
@@ -304,7 +305,9 @@ func (l *Logger) writeLocked(line string) {
 		l.maxBytes = 0
 		fmt.Fprintf(os.Stderr, "logger rotation disabled: %v\n", err)
 	}
-	fmt.Fprintln(l.out, line)
+	if _, err := fmt.Fprintln(l.out, line); err != nil && l.writeErr == nil {
+		l.writeErr = err
+	}
 	if l.fileActive() {
 		l.size += int64(len(line)) + 1
 	}
@@ -533,13 +536,15 @@ func syncClose(file *os.File) error {
 	return errors.Join(errs...)
 }
 
-// Close closes the file handle if a log file was opened.
-// This should be called before program exit to ensure proper cleanup.
+// Close closes the file handle if a log file was opened and reports the first
+// write failure, if any. This should be called before program exit to ensure
+// proper cleanup and to surface lost records.
 func (l *Logger) Close() error {
 	l.mu.Lock()
 	file := l.detachLocked()
+	writeErr := l.writeErr
 	l.mu.Unlock()
-	return syncClose(file)
+	return errors.Join(writeErr, syncClose(file))
 }
 
 // Fatal logs a message at fatal level, flushes, and exits.
@@ -552,8 +557,12 @@ func (l *Logger) Fatal(msg string, fields map[string]interface{}) {
 			l.writeLocked(record(time.Now()))
 		}
 		file := l.detachLocked()
+		writeErr := l.writeErr
 		l.mu.Unlock()
 
+		if writeErr != nil {
+			fmt.Fprintf(os.Stderr, "logger write failed: %v\n", writeErr)
+		}
 		if err := syncClose(file); err != nil {
 			fmt.Fprintf(os.Stderr, "logger close failed: %v\n", err)
 		}

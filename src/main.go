@@ -94,7 +94,9 @@ func main() {
 		} else {
 			pprint(res)
 		}
-		lg.Close()
+		if err := lg.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "log close failed: %v\n", err)
+		}
 		os.Exit(0)
 	case "exec":
 		if len(cli.Exec.Cmd) == 0 {
@@ -132,7 +134,9 @@ func main() {
 		programExitCode = la.Run()
 	}
 	lg.Info("done", map[string]interface{}{"occured_errors": programExitCode})
-	lg.Close()
+	if err := lg.Close(); err != nil {
+		fmt.Fprintf(os.Stderr, "log close failed: %v\n", err)
+	}
 	os.Exit(normalizeExitCode(programExitCode))
 }
 

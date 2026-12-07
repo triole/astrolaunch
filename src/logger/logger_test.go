@@ -836,3 +836,39 @@ func TestSyncCloseSkipsNonRegularFiles(t *testing.T) {
 		t.Fatalf("syncClose(pipe) = %v, want nil", err)
 	}
 }
+
+type sequenceWriter struct {
+	errs []error
+	n    int
+}
+
+func (w *sequenceWriter) Write([]byte) (int, error) {
+	err := w.errs[w.n%len(w.errs)]
+	w.n++
+	return 0, err
+}
+
+func TestCloseReportsWriteError(t *testing.T) {
+	first := errors.New("first write failed")
+	second := errors.New("second write failed")
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	w := &sequenceWriter{errs: []error{first, second}}
+	lg.SetOutput(w)
+
+	lg.Info("one", nil)
+	lg.Info("two", nil)
+
+	err = lg.Close()
+	if !errors.Is(err, first) {
+		t.Fatalf("Close = %v, want the first write error", err)
+	}
+	if errors.Is(err, second) {
+		t.Fatalf("Close reported the later write error: %v", err)
+	}
+	if w.n != 2 {
+		t.Fatalf("writer called %d times, want 2", w.n)
+	}
+}
