@@ -77,6 +77,8 @@ default_range:
   post: 10m
 ```
 
+`location` is optional. If it is missing, or if both values are zero, astrolaunch derives a location from the system timezone using `/usr/share/zoneinfo/zone.tab`, falling back to the current UTC offset when no zone table is available.
+
 ## Operations config
 
 ```go mdox-exec="tail -n+2 example/operations/test1.yaml"
@@ -100,6 +102,9 @@ astrolaunch calc -d 20241112 -r 3
 # execute command given as cli arg
 astrolaunch exec -a sun.dawn -p 1m -q 2h ls -la /tmp
 astrolaunch exec --log-level debug -w -a sun.dawn -p 1m -q 1m ls -la /tmp
+
+# override the config location for one run
+astrolaunch exec -l 55.520006:13.404954 -a sun.dawn -p 1m -q 2h date
 
 # process config file and run operations defined in there
 astrolaunch ops -f test

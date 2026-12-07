@@ -3,12 +3,16 @@ package main
 import (
 	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
+	"astrolaunch/src/geo"
 	"astrolaunch/src/launch"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/triole/logseal"
@@ -28,6 +32,26 @@ func main() {
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
 	cnf.OpsFilter = cli.Ops.Filter
 	cnf.ReadConf()
+	locationSet := false
+	if cli.Action == "exec" && cli.Exec.Location != "" {
+		lat, lon, locErr := parseLocation(cli.Exec.Location)
+		lg.IfErrFatal(
+			"invalid location, use lat:lon",
+			logseal.F{"error": locErr, "value": cli.Exec.Location},
+		)
+		cnf.Content.Location.Lat = lat
+		cnf.Content.Location.Lon = lon
+		locationSet = true
+	}
+	if !locationSet && cnf.Content.Location.Lat == 0 && cnf.Content.Location.Lon == 0 {
+		lat, lon, source := geo.FromTimezone()
+		cnf.Content.Location.Lat = lat
+		cnf.Content.Location.Lon = lon
+		lg.Info(
+			"no location configured, using system timezone",
+			logseal.F{"lat": lat, "lon": lon, "source": source},
+		)
+	}
 	clc := calc.Init(
 		cnf.Now.UTC, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
 	)
@@ -126,4 +150,26 @@ func normalizeExitCode(code int) int {
 		return 255
 	}
 	return code
+}
+
+func parseLocation(value string) (lat, lon float64, err error) {
+	parts := strings.Split(value, ":")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("expected lat:lon, got %q", value)
+	}
+	lat, err = strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid latitude %q: %w", parts[0], err)
+	}
+	lon, err = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid longitude %q: %w", parts[1], err)
+	}
+	if math.IsNaN(lat) || lat < -90 || lat > 90 {
+		return 0, 0, fmt.Errorf("latitude %v out of range [-90, 90]", lat)
+	}
+	if math.IsNaN(lon) || lon < -180 || lon > 180 {
+		return 0, 0, fmt.Errorf("longitude %v out of range [-180, 180]", lon)
+	}
+	return lat, lon, nil
 }

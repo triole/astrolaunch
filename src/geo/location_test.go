@@ -1,0 +1,95 @@
+package geo
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestParseISO6709(t *testing.T) {
+	cases := []struct {
+		in       string
+		lat, lon float64
+		ok       bool
+	}{
+		{"+5230+01322", 52.5, 13 + 22.0/60, true},
+		{"-3335+15113", -(33 + 35.0/60), 151 + 13.0/60, true},
+		{"+404251-0740023", 40 + 42.0/60 + 51.0/3600, -(74 + 23.0/3600), true},
+		{"+9000+18000", 90, 180, true},
+		{"-9000-18000", -90, -180, true},
+		{"+9001+18000", 0, 0, false},
+		{"+5230+18100", 0, 0, false},
+		{"+5230", 0, 0, false},
+		{"bad", 0, 0, false},
+		{"+5230+0132", 0, 0, false},
+		{"+5230+01360", 0, 0, false},
+	}
+	for _, tc := range cases {
+		lat, lon, ok := parseISO6709(tc.in)
+		if ok != tc.ok {
+			t.Errorf("%q: ok=%v, want %v", tc.in, ok, tc.ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if math.Abs(lat-tc.lat) > 1e-9 || math.Abs(lon-tc.lon) > 1e-9 {
+			t.Errorf("%q: got %v,%v want %v,%v", tc.in, lat, lon, tc.lat, tc.lon)
+		}
+	}
+}
+
+func TestLookupZoneIn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "zone.tab")
+	content := "# comment\n" +
+		"DE\t+5230+01322\tEurope/Berlin\n" +
+		"US\t+404251-0740023\tAmerica/New_York\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		lat, lon float64
+		ok       bool
+	}{
+		{"Europe/Berlin", 52.5, 13 + 22.0/60, true},
+		{"America/New_York", 40 + 42.0/60 + 51.0/3600, -(74 + 23.0/3600), true},
+		{"Missing/Zone", 0, 0, false},
+	}
+	for _, tc := range cases {
+		lat, lon, ok := lookupZoneIn(path, tc.name)
+		if ok != tc.ok {
+			t.Errorf("%q: ok=%v, want %v", tc.name, ok, tc.ok)
+			continue
+		}
+		if ok && (math.Abs(lat-tc.lat) > 1e-9 || math.Abs(lon-tc.lon) > 1e-9) {
+			t.Errorf("%q: got %v,%v want %v,%v", tc.name, lat, lon, tc.lat, tc.lon)
+		}
+	}
+}
+
+func TestNormalizeLon(t *testing.T) {
+	cases := map[float64]float64{
+		0: 0, 180: 180, -180: -180, 210: -150, -210: 150, 360: 0, -360: 0,
+	}
+	for in, want := range cases {
+		if got := normalizeLon(in); math.Abs(got-want) > 1e-9 {
+			t.Errorf("normalizeLon(%v)=%v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestFromTimezoneValid(t *testing.T) {
+	lat, lon, source := FromTimezone()
+	if lat < -90 || lat > 90 {
+		t.Errorf("latitude %v out of range", lat)
+	}
+	if lon < -180 || lon > 180 {
+		t.Errorf("longitude %v out of range", lon)
+	}
+	if source == "" {
+		t.Error("empty source")
+	}
+}
