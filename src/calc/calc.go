@@ -1,49 +1,46 @@
 package calc
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
-func (calc Calc) GetTime(ra string) (tim time.Time, err error) {
+func (calc Calc) GetTime(ra string) (time.Time, error) {
 	arr := strings.Split(ra, ".")
-	if len(arr) > 1 {
-		cond := strings.ToLower(arr[0])
-		switch cond {
-		case "sun":
-			tim, err = getVal(arr[1], calc.Sun)
-		case "moon":
-			tim, err = getVal(arr[1], calc.Moon)
-		}
+	if len(arr) != 2 {
+		return time.Time{}, fmt.Errorf(
+			"invalid astro event %q, expected <sun|moon>.<event>", ra,
+		)
 	}
-	if tim.Unix() < 0 {
-		err = errors.New("no astro event time for '" + arr[0] + "'")
+
+	cond := strings.ToLower(arr[0])
+	var tim time.Time
+	var ok bool
+	switch cond {
+	case "sun":
+		tim, ok = calc.Sun[arr[1]]
+	case "moon":
+		tim, ok = calc.Moon[arr[1]]
+	default:
+		return time.Time{}, fmt.Errorf(
+			"unknown astro source %q, expected sun or moon", arr[0],
+		)
 	}
-	tim = toLocalTime(tim)
-	return
+
+	if !ok {
+		return time.Time{}, fmt.Errorf(
+			"unknown astro event %q for %s", arr[1], cond,
+		)
+	}
+	if tim.IsZero() {
+		return time.Time{}, fmt.Errorf(
+			"astro event %q is not available for this date and location", ra,
+		)
+	}
+	return toLocalTime(tim), nil
 }
 
 func toLocalTime(inp time.Time) time.Time {
-	now := time.Now()
-	location := now.Location()
-	loc, err := time.LoadLocation(location.String())
-	if err != nil {
-		panic(err)
-	}
-	return inp.In(loc)
-}
-
-func getVal(s string, m map[string]time.Time) (val time.Time, err error) {
-	var ok bool
-	if val, ok = m[s]; ok {
-		val = m[s]
-	} else {
-		err = errors.New(
-			"can not fetch value from map: " + s + ", " +
-				fmt.Sprintf("%+v", m),
-		)
-	}
-	return
+	return inp.In(time.Local)
 }
