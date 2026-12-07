@@ -1,6 +1,6 @@
 ---
 name: test
-at: sun.sunset
+at: sun.set
 exec:
   - ["date"]
   - ["echo", "this is sunset"]

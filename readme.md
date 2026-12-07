@@ -25,11 +25,11 @@ Astrolaunch may get other event data in the future. For data listed below are av
     "nautical_dusk": "2024-06-01T23:21:27.445521152+02:00",
     "night": "0001-01-01T00:53:28+00:53",
     "night_end": "0001-01-01T00:53:28+00:53",
-    "solar_noon": "2024-06-01T13:05:43.025672448+02:00",
-    "sunrise": "2024-06-01T04:50:47.40565248+02:00",
-    "sunrise_end": "2024-06-01T04:55:18.451255552+02:00",
-    "sunset": "2024-06-01T21:20:38.64569216+02:00",
-    "sunset_start": "2024-06-01T21:16:07.600089344+02:00"
+    "rise": "2024-06-01T04:50:47.40565248+02:00",
+    "rise_end": "2024-06-01T04:55:18.451255552+02:00",
+    "set": "2024-06-01T21:20:38.64569216+02:00",
+    "set_start": "2024-06-01T21:16:07.600089344+02:00",
+    "solar_noon": "2024-06-01T13:05:43.025672448+02:00"
   },
   "moon": {
     "rise": "2024-06-01T00:00:00Z",
@@ -55,7 +55,7 @@ Besides from your `location` the `operations` that you would like to run are con
 
 ### At
 
-Basically works like a JSON selector referring to the astro data available. See above or run `astrolaunch -a` to see this set of data. Examples: sun.dawn, sun.nadir etc.
+Basically works like a JSON selector referring to the astro data available. See above or run `astrolaunch -a` to see this set of data. Examples: sun.dawn, sun.rise, sun.rise_end, sun.set, sun.set_start, sun.nadir etc.
 
 ### Range
 

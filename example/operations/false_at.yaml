@@ -1,6 +1,6 @@
 ---
 name: test
-at: suna.sunset
+at: suna.set
 range:
   pre: 2m
   post: 4h
