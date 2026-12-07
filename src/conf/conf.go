@@ -3,6 +3,7 @@ package conf
 import (
 	"errors"
 	"os"
+	"regexp"
 	"time"
 
 	yaml "gopkg.in/yaml.v3"
@@ -39,6 +40,16 @@ func (conf *Conf) ReadOps() {
 		conf.validateOperation(conf.Content.Operations[i], conf.FileName)
 	}
 
+	opsRx, err := opsFilterRegexp(conf.OpsFilter)
+	if err != nil {
+		conf.Lg.Fatal(
+			"invalid operations filter",
+			map[string]any{
+				"path": conf.FileName, "filter": conf.OpsFilter, "error": err,
+			},
+		)
+	}
+
 	conf.Content.OpsList = nil
 	if conf.Content.OpsDir == "" {
 		if len(conf.Content.Operations) == 0 {
@@ -53,8 +64,6 @@ func (conf *Conf) ReadOps() {
 		return
 	}
 
-	opsRx := "^(?:" + conf.OpsFilter + ").*\\.ya?ml$"
-	var err error
 	conf.Content.OpsList, err = conf.find(conf.Content.OpsDir, opsRx)
 	if err != nil {
 		conf.Lg.Fatal(
@@ -70,6 +79,25 @@ func (conf *Conf) ReadOps() {
 		conf.validateOperation(op, el)
 		conf.Content.Operations = append(conf.Content.Operations, op)
 	}
+	if len(conf.Content.Operations) == 0 {
+		conf.Lg.Fatal(
+			"no operations configured",
+			map[string]any{
+				"path":   conf.FileName,
+				"opsdir": conf.Content.OpsDir,
+				"filter": conf.OpsFilter,
+				"error":  errors.New("no operations matched the operations_dir and filter"),
+			},
+		)
+	}
+}
+
+func opsFilterRegexp(filter string) (string, error) {
+	opsRx := "^(?:" + filter + ").*\\.ya?ml$"
+	if _, err := regexp.Compile(opsRx); err != nil {
+		return "", err
+	}
+	return opsRx, nil
 }
 
 func (conf Conf) readOp(fn string) (op Operation) {

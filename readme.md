@@ -98,7 +98,7 @@ exec:
   - ["echo", "this is dawn"]
 ```
 
-`astrolaunch ops -f test` limits the run to operation files whose names match the regex filter. Each entry in `exec` is one argv list and is run without a shell.
+`astrolaunch ops -f test` limits the run to operation files whose names match the regex filter. Each entry in `exec` is one argv list and is run without a shell. `ops` exits nonzero when no operations are loaded after applying the filter.
 
 Operations can also be defined inline in the main config under `operations:`. When `operations_dir` is empty, `ops` runs only those inline operations.
 

@@ -1,6 +1,9 @@
 package calc
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseSelector(t *testing.T) {
 	valid := []struct {
@@ -22,10 +25,27 @@ func TestParseSelector(t *testing.T) {
 		}
 	}
 
-	invalid := []string{"", "dawn", "mars.dawn", "sun.", ".dawn", "sun.dawn.extra"}
+	invalid := []string{
+		"", "dawn", "mars.dawn", "sun.", ".dawn", "sun.dawn.extra",
+		"sun.nope", "moon.nope", "sun.DAWN", "sun. dawn",
+	}
 	for _, input := range invalid {
 		if _, _, err := ParseSelector(input); err == nil {
 			t.Fatalf("ParseSelector(%q) succeeded, want error", input)
+		}
+	}
+}
+
+func TestParseSelectorCoversGeneratedKeys(t *testing.T) {
+	c := Init(time.Now(), 51.5, -0.1)
+	for key := range c.Sun {
+		if _, _, err := ParseSelector("sun." + key); err != nil {
+			t.Fatalf("generated sun key %q is not accepted: %v", key, err)
+		}
+	}
+	for key := range c.Moon {
+		if _, _, err := ParseSelector("moon." + key); err != nil {
+			t.Fatalf("generated moon key %q is not accepted: %v", key, err)
 		}
 	}
 }

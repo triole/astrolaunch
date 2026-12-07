@@ -106,3 +106,19 @@ operations:
 		t.Fatalf("range = %+v, want 1m/2h", op.Range)
 	}
 }
+
+func TestOpsFilterRegexp(t *testing.T) {
+	for _, filter := range []string{"", ".*", "test"} {
+		rx, err := opsFilterRegexp(filter)
+		if err != nil {
+			t.Fatalf("opsFilterRegexp(%q) error: %v", filter, err)
+		}
+		if rx == "" {
+			t.Fatalf("opsFilterRegexp(%q) returned an empty regexp", filter)
+		}
+	}
+
+	if _, err := opsFilterRegexp("["); err == nil {
+		t.Fatal("opsFilterRegexp(\"[\") succeeded, want error")
+	}
+}

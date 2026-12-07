@@ -10,9 +10,21 @@ import (
 // ErrInvalidSelector marks malformed or unknown astro event selectors.
 var ErrInvalidSelector = errors.New("invalid astro event selector")
 
+// Keep these in sync with the keys produced by Init.
+var validSunEvents = map[string]struct{}{
+	"dawn": {}, "dusk": {}, "golden_hour": {}, "golden_hour_end": {},
+	"nadir": {}, "nautical_dawn": {}, "nautical_dusk": {}, "night": {},
+	"night_end": {}, "rise": {}, "rise_end": {}, "set": {}, "set_start": {},
+	"solar_noon": {},
+}
+
+var validMoonEvents = map[string]struct{}{
+	"rise": {}, "set": {},
+}
+
 // ParseSelector splits an astro selector into its source and event key. It
-// validates the selector shape and source, but not whether the event exists
-// for a particular date or location.
+// validates the selector shape, source, and event key, but not whether the
+// event is available for a particular date or location.
 func ParseSelector(ra string) (source, event string, err error) {
 	arr := strings.Split(ra, ".")
 	if len(arr) != 2 {
@@ -22,8 +34,12 @@ func ParseSelector(ra string) (source, event string, err error) {
 	}
 
 	source = strings.ToLower(arr[0])
+	var valid map[string]struct{}
 	switch source {
-	case "sun", "moon":
+	case "sun":
+		valid = validSunEvents
+	case "moon":
+		valid = validMoonEvents
 	default:
 		return "", "", fmt.Errorf(
 			"unknown astro source %q, expected sun or moon: %w", arr[0], ErrInvalidSelector,
@@ -32,6 +48,11 @@ func ParseSelector(ra string) (source, event string, err error) {
 	if arr[1] == "" {
 		return "", "", fmt.Errorf(
 			"invalid astro event %q, empty event name: %w", ra, ErrInvalidSelector,
+		)
+	}
+	if _, ok := valid[arr[1]]; !ok {
+		return "", "", fmt.Errorf(
+			"unknown astro event %q for %s: %w", arr[1], source, ErrInvalidSelector,
 		)
 	}
 	return source, arr[1], nil

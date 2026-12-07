@@ -57,6 +57,14 @@ func TestValidateOperationValues(t *testing.T) {
 			op:   Operation{At: "mars.dawn", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
 		},
 		{
+			name: "unknown event",
+			op:   Operation{At: "sun.nope", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
+			name: "event with wrong case",
+			op:   Operation{At: "sun.DAWN", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
+		},
+		{
 			name: "empty event",
 			op:   Operation{At: "sun.", Exec: [][]string{{"date"}}, Range: Range{Pre: "1m", Post: "2h"}},
 		},
