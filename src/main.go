@@ -17,6 +17,14 @@ import (
 func main() {
 	parseArgs()
 	lg := logseal.Init(cli.LogLevel, cli.LogFile, cli.LogNoColors, cli.LogJSON)
+	execTimeout, timeoutErr := time.ParseDuration(cli.ExecTimeout)
+	if timeoutErr == nil && execTimeout <= 0 {
+		timeoutErr = errors.New("exec timeout must be greater than zero")
+	}
+	lg.IfErrFatal(
+		"invalid exec timeout, use a duration like 30s or 2m",
+		logseal.F{"error": timeoutErr, "value": cli.ExecTimeout},
+	)
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
 	cnf.ReadConf()
 	clc := calc.Init(
@@ -82,6 +90,7 @@ func main() {
 
 	var programExitCode int
 	la := launch.Init(cnf, clc, lg)
+	la.Timeout = execTimeout
 	if cli.Exec.Wait {
 		programExitCode = la.WaitAndRun()
 	} else {

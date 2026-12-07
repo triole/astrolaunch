@@ -2,13 +2,18 @@ package launch
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/triole/logseal"
 )
+
+const defaultExecTimeout = 120 * time.Second
 
 func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err error) {
 	for _, cmdArr := range cmds {
@@ -32,7 +37,14 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	var exitcode int
 	var stdBuffer bytes.Buffer
 
-	cmd := exec.Command(cmdArr[0], cmdArr[1:]...)
+	timeout := la.Timeout
+	if timeout <= 0 {
+		timeout = defaultExecTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, cmdArr[0], cmdArr[1:]...)
 	// mw := io.MultiWriter(&stdBuffer)
 	mw := io.MultiWriter(os.Stdout, &stdBuffer)
 
@@ -40,6 +52,9 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	cmd.Stderr = mw
 	if err = cmd.Run(); err != nil {
 		exitcode = 1
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("command timed out after %s: %w", timeout, err)
+		}
 		var exiterr *exec.ExitError
 		if errors.As(err, &exiterr) {
 			if code := exiterr.ExitCode(); code > 0 {
