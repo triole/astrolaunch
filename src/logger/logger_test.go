@@ -121,13 +121,28 @@ func TestNewLoggerRejectsUnopenableFile(t *testing.T) {
 }
 
 func TestFormatFieldsSorted(t *testing.T) {
-	got := formatFields(map[string]interface{}{"zeta": 1, "alpha": "x", "mid": true})
+	lg := &Logger{colors: false}
+	got := lg.formatFields(map[string]interface{}{"zeta": 1, "alpha": "x", "mid": true})
 	want := "alpha=x mid=true zeta=1"
 	if got != want {
 		t.Fatalf("formatFields = %q, want %q", got, want)
 	}
-	if got := formatFields(nil); got != "" {
+	if got := lg.formatFields(nil); got != "" {
 		t.Fatalf("formatFields(nil) = %q, want empty", got)
+	}
+}
+
+func TestFormatFieldsColored(t *testing.T) {
+	lg := &Logger{colors: true}
+	got := lg.formatFields(map[string]interface{}{"alpha": "x", "zeta": 1, "mid": true})
+	for _, want := range []string{
+		ansiDim + "alpha=" + ansiReset + ansiGreen + "x" + ansiReset,
+		ansiDim + "mid=" + ansiReset + ansiMagenta + "true" + ansiReset,
+		ansiDim + "zeta=" + ansiReset + ansiYellow + "1" + ansiReset,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("formatFields = %q, want it to contain %q", got, want)
+		}
 	}
 }
 

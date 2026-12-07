@@ -121,9 +121,28 @@ var levelColors = map[string]string{
 	"FATAL": "\033[31mFATAL\033[0m", // red
 }
 
+const (
+	ansiReset   = "\033[0m"
+	ansiDim     = "\033[2m"
+	ansiRed     = "\033[31m"
+	ansiGreen   = "\033[32m"
+	ansiYellow  = "\033[33m"
+	ansiCyan    = "\033[36m"
+	ansiMagenta = "\033[35m"
+)
+
+// paint wraps s in an ANSI colour code when colours are enabled.
+func (l *Logger) paint(code, s string) string {
+	if !l.colors {
+		return s
+	}
+	return code + s + ansiReset
+}
+
 // formatFields converts key-value pairs to string. Keys are sorted, so the
-// same fields always produce the same line.
-func formatFields(fields map[string]interface{}) string {
+// same fields always produce the same line. Values are styled by type when
+// colours are enabled.
+func (l *Logger) formatFields(fields map[string]interface{}) string {
 	if len(fields) == 0 {
 		return ""
 	}
@@ -136,9 +155,35 @@ func formatFields(fields map[string]interface{}) string {
 
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s=%v", k, fields[k]))
+		key := k + "="
+		if l.colors {
+			key = ansiDim + key + ansiReset
+		}
+		parts = append(parts, key+l.styleValue(fields[k]))
 	}
 	return strings.Join(parts, " ")
+}
+
+// styleValue colours a field value according to its type.
+func (l *Logger) styleValue(v interface{}) string {
+	switch x := v.(type) {
+	case error:
+		return l.paint(ansiRed, x.Error())
+	case string:
+		return l.paint(ansiGreen, x)
+	case time.Duration:
+		return l.paint(ansiCyan, x.String())
+	case time.Time:
+		return l.paint(ansiDim, x.Format(time.RFC3339))
+	case bool:
+		return l.paint(ansiMagenta, fmt.Sprint(x))
+	case int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64,
+		float32, float64:
+		return l.paint(ansiYellow, fmt.Sprint(x))
+	default:
+		return fmt.Sprint(x)
+	}
 }
 
 // colorPrefix returns ANSI color codes if colors enabled
@@ -165,7 +210,7 @@ func (l *Logger) write(level string, msg string, fields map[string]interface{}) 
 
 	fmt.Fprintf(
 		l.out, l.format,
-		l.colorPrefix(level), formatTime(), msg, formatFields(fields),
+		l.colorPrefix(level), l.paint(ansiDim, formatTime()), msg, l.formatFields(fields),
 	)
 }
 
