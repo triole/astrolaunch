@@ -26,6 +26,7 @@ func main() {
 		logseal.F{"error": timeoutErr, "value": cli.ExecTimeout},
 	)
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
+	cnf.OpsFilter = cli.Ops.Filter
 	cnf.ReadConf()
 	clc := calc.Init(
 		cnf.Now.UTC, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
@@ -77,7 +78,6 @@ func main() {
 		printEventKeys("sun", clc.Sun)
 		printEventKeys("moon", clc.Moon)
 	case "ops":
-		cnf.OpsFilter = cli.Ops.Filter
 		cnf.ReadOps()
 		lg.Info(
 			"run "+appName, logseal.F{
