@@ -236,3 +236,75 @@ func TestJSONOutputFallsBackForUnsupportedValue(t *testing.T) {
 		t.Fatalf("unexpected entry: %#v", entry)
 	}
 }
+
+type loggingStringer struct{ lg *Logger }
+
+func (s loggingStringer) String() string {
+	s.lg.Info("nested", nil)
+	return "value"
+}
+
+func TestStringerLoggingDoesNotDeadlock(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", true, false)
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+
+	done := make(chan struct{})
+	go func() {
+		lg.Info("outer", map[string]interface{}{"value": loggingStringer{lg}})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("deadlock while formatting a Stringer that logs")
+	}
+
+	out := buf.String()
+	if !strings.Contains(out, `"msg":"nested"`) && !strings.Contains(out, "nested") {
+		t.Fatalf("nested log missing: %q", out)
+	}
+	if !strings.Contains(out, "outer") {
+		t.Fatalf("outer log missing: %q", out)
+	}
+}
+
+type loggingMarshaler struct{ lg *Logger }
+
+func (m loggingMarshaler) MarshalJSON() ([]byte, error) {
+	m.lg.Info("nested", nil)
+	return []byte(`"value"`), nil
+}
+
+func TestMarshalerLoggingDoesNotDeadlock(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", true, true)
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+
+	done := make(chan struct{})
+	go func() {
+		lg.Info("outer", map[string]interface{}{"value": loggingMarshaler{lg}})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("deadlock while marshaling a value that logs")
+	}
+
+	out := buf.String()
+	if !strings.Contains(out, `"msg":"nested"`) {
+		t.Fatalf("nested log missing: %q", out)
+	}
+	if !strings.Contains(out, `"msg":"outer"`) {
+		t.Fatalf("outer log missing: %q", out)
+	}
+}

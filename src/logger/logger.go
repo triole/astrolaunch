@@ -99,9 +99,9 @@ func NewLogger(levelStr string, logFile string, noColors bool, jsonOutput bool) 
 		file = f // store file handle for later cleanup
 	}
 
-	format := "%-14s %s %-32s %s\n"
+	format := "%-14s %s %-32s %s"
 	if noColors {
-		format = "%-5s %s %-32s %s\n"
+		format = "%-5s %s %-32s %s"
 	}
 
 	return &Logger{
@@ -208,22 +208,26 @@ func (l *Logger) colorPrefix(level string) string {
 
 // write emits one log line in the configured format.
 func (l *Logger) write(level string, msg string, fields map[string]interface{}) {
+	line := l.render(level, msg, fields)
+
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	fmt.Fprintln(l.out, line)
+}
 
+// render builds a complete log line without touching shared output state.
+func (l *Logger) render(level string, msg string, fields map[string]interface{}) string {
 	if l.jsonOutput {
-		l.writeJSON(level, msg, fields)
-		return
+		return l.jsonLine(level, msg, fields)
 	}
-
-	fmt.Fprintf(
-		l.out, l.format,
+	return fmt.Sprintf(
+		l.format,
 		l.colorPrefix(level), l.paint(ansiDim, formatTime()), msg, l.formatFields(fields),
 	)
 }
 
-// writeJSON emits one JSON object per line. The caller must hold l.mu.
-func (l *Logger) writeJSON(level string, msg string, fields map[string]interface{}) {
+// jsonLine returns one JSON object as a string.
+func (l *Logger) jsonLine(level string, msg string, fields map[string]interface{}) string {
 	entry := make(map[string]interface{}, len(fields)+3)
 	for k, v := range fields {
 		entry[k] = jsonValue(v)
@@ -242,7 +246,7 @@ func (l *Logger) writeJSON(level string, msg string, fields map[string]interface
 			"log_error": err.Error(),
 		})
 	}
-	fmt.Fprintln(l.out, string(by))
+	return string(by)
 }
 
 // jsonValue converts errors to strings and falls back to fmt.Sprint for values
@@ -329,7 +333,10 @@ func (l *Logger) Close() error {
 // Fatal logs a message at fatal level, flushes, and exits.
 func (l *Logger) Fatal(msg string, fields map[string]interface{}) {
 	if l.shows(FatalLevel) {
-		l.write("FATAL", msg, fields)
+		line := l.render("FATAL", msg, fields)
+
+		l.mu.Lock()
+		fmt.Fprintln(l.out, line)
 		// Flush output before exit
 		if f, ok := l.out.(interface{ Sync() error }); ok {
 			f.Sync()
@@ -338,6 +345,7 @@ func (l *Logger) Fatal(msg string, fields map[string]interface{}) {
 		if l.file != nil {
 			l.file.Close()
 		}
+		l.mu.Unlock()
 		os.Exit(1)
 	}
 }
