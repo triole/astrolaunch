@@ -1,6 +1,7 @@
 package conf
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,9 +21,10 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 		return
 	}
 	if !inf.IsDir() {
+		err = fmt.Errorf("not a folder: %s", basedir)
 		conf.Lg.Error(
-			"not a folder, please provide a directory to look for md files.",
-			logseal.F{"path": basedir},
+			"path is not a folder, please provide a directory",
+			logseal.F{"path": basedir, "error": err},
 		)
 		return
 	}
