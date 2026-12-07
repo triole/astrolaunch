@@ -1,16 +1,19 @@
 package launch
 
 import (
+	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
+	"errors"
 	"time"
 
 	"github.com/triole/logseal"
 )
 
-func (la Launch) WaitAndRun() (programExitCode int) {
-	la.runTicker(la.Conf.Content.Operations[0])
-	la.Run()
-	return
+func (la Launch) WaitAndRun() int {
+	if code := la.runTicker(la.Conf.Content.Operations[0]); code != 0 {
+		return code
+	}
+	return la.Run()
 }
 
 func (la Launch) Run() (programExitCode int) {
@@ -22,6 +25,9 @@ func (la Launch) Run() (programExitCode int) {
 		la.Conf.SetNow(time.Now())
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
+			if errors.Is(err, calc.ErrInvalidSelector) {
+				programExitCode = 1
+			}
 			la.Lg.Warn(
 				"operation skipped to due value fetch error",
 				logseal.F{"error": err, "operation_name": op.Name},

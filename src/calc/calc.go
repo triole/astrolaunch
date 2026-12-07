@@ -1,16 +1,20 @@
 package calc
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
+// ErrInvalidSelector marks malformed or unknown astro event selectors.
+var ErrInvalidSelector = errors.New("invalid astro event selector")
+
 func (calc Calc) GetTime(ra string) (time.Time, error) {
 	arr := strings.Split(ra, ".")
 	if len(arr) != 2 {
 		return time.Time{}, fmt.Errorf(
-			"invalid astro event %q, expected <sun|moon>.<event>", ra,
+			"invalid astro event %q, expected <sun|moon>.<event>: %w", ra, ErrInvalidSelector,
 		)
 	}
 
@@ -24,13 +28,13 @@ func (calc Calc) GetTime(ra string) (time.Time, error) {
 		tim, ok = calc.Moon[arr[1]]
 	default:
 		return time.Time{}, fmt.Errorf(
-			"unknown astro source %q, expected sun or moon", arr[0],
+			"unknown astro source %q, expected sun or moon: %w", arr[0], ErrInvalidSelector,
 		)
 	}
 
 	if !ok {
 		return time.Time{}, fmt.Errorf(
-			"unknown astro event %q for %s", arr[1], cond,
+			"unknown astro event %q for %s: %w", arr[1], cond, ErrInvalidSelector,
 		)
 	}
 	if tim.IsZero() {
