@@ -58,6 +58,7 @@ func (la Launch) Run() (programExitCode int) {
 func (la Launch) printOpStatus(op conf.Operation, diff time.Duration, fits bool) (f logseal.F) {
 	f = logseal.F{
 		"name": op.Name, "at_str": op.At, "at_time": op.AtTime,
+		"lat": la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
 		"exec": op.Exec, "range": op.Range,
 		"diff": diff, "fits": fits,
 	}
