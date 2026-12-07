@@ -57,3 +57,10 @@ func TestRunTickerRunsImmediatelyWhenFits(t *testing.T) {
 		t.Fatalf("runTicker() = %d, want 0 when the event already fits", code)
 	}
 }
+
+func TestInitSetsDefaultMaxWait(t *testing.T) {
+	la := Init(conf.Conf{}, calc.Calc{}, testLogger(t))
+	if la.MaxWait != defaultMaxWait {
+		t.Fatalf("MaxWait = %s, want %s", la.MaxWait, defaultMaxWait)
+	}
+}

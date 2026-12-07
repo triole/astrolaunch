@@ -33,7 +33,7 @@ func (la Launch) Run() (programExitCode int) {
 				programExitCode = 1
 			}
 			la.Lg.Error(
-				"operation skipped to due value fetch error",
+				"operation skipped due to value fetch error",
 				map[string]any{"error": err, "operation_name": op.Name},
 			)
 		} else {

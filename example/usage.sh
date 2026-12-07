@@ -9,7 +9,7 @@ astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
 astrolaunch exec --log-level debug --log-json -w --max 2h -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
 astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
 
-# override the config location for one run
+# override the config location for one run (skips config loading)
 astrolaunch exec -l 55.520006:13.404954 -a sun.dawn -p 1m -q 2h --cmd 'date'
 
 # process config file and run operations defined in there

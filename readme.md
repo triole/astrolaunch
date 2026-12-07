@@ -81,7 +81,7 @@ default_range:
   post: 10m
 ```
 
-`operations_dir` is the directory scanned for operation files. Config files are expanded as Go templates first; `{{.SELFDIR}}` (or `{{.CONFDIR}}`) is the directory containing the main config file. `default_range` supplies `pre` and `post` for operations loaded from files that omit them.
+`operations_dir` is the directory scanned for operation files. Config files are expanded as Go templates first; `{{.SELFDIR}}` (or `{{.CONFDIR}}`) is the directory containing the main config file. `default_range` supplies `pre` and `post` for operations that omit them.
 
 `location` is optional. If it is missing, or if both values are zero, astrolaunch derives a location from the system timezone using `/usr/share/zoneinfo/zone.tab`, falling back to the current UTC offset when no zone table is available.
 
@@ -112,7 +112,7 @@ astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
 astrolaunch exec --log-level debug --log-json -w --max 2h -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
 astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
 
-# override the config location for one run
+# override the config location for one run (skips config loading)
 astrolaunch exec -l 55.520006:13.404954 -a sun.dawn -p 1m -q 2h --cmd 'date'
 
 # process config file and run operations defined in there
@@ -127,6 +127,8 @@ astrolaunch list
 `exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same event. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
 Repeating `--cmd` creates separate operations. To run several commands inside one operation, use an operations file with an `exec` list. `exec` runs only the commands given with `--cmd`; use `ops` for configured operations. `exec` no longer accepts a positional command: `astrolaunch exec ... date` becomes `astrolaunch exec ... --cmd date`.
+
+`-l lat:lon` supplies the location and makes `exec` skip config loading, so `exec` can run without a config file. `--at` is required.
 
 `--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 

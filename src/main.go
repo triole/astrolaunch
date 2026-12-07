@@ -39,7 +39,9 @@ func main() {
 	}
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
 	cnf.OpsFilter = cli.Ops.Filter
-	cnf.ReadConf()
+	if cli.Action != "exec" || cli.Exec.Location == "" {
+		cnf.ReadConf()
+	}
 	locationSet := false
 	if cli.Action == "exec" && cli.Exec.Location != "" {
 		lat, lon, locErr := parseLocation(cli.Exec.Location)
@@ -103,6 +105,12 @@ func main() {
 			lg.Fatal(
 				"no command given, use --cmd",
 				map[string]any{"error": errors.New("empty exec command")},
+			)
+		}
+		if err := validateExecEvent(cli.Exec.At, clc); err != nil {
+			lg.Fatal(
+				"invalid event",
+				map[string]any{"error": err, "value": cli.Exec.At},
 			)
 		}
 		ops, err := execOperations(
@@ -268,10 +276,10 @@ func parseLocation(value string) (lat, lon float64, err error) {
 func execOperations(
 	cmds []string, at, pre, post string,
 ) ([]conf.Operation, error) {
-	if err := validateRange("pre", pre); err != nil {
+	if err := conf.ValidateRange("pre", pre); err != nil {
 		return nil, err
 	}
-	if err := validateRange("post", post); err != nil {
+	if err := conf.ValidateRange("post", post); err != nil {
 		return nil, err
 	}
 	ops := make([]conf.Operation, 0, len(cmds))
@@ -296,13 +304,10 @@ func execOperations(
 	return ops, nil
 }
 
-func validateRange(label, value string) error {
-	dur, err := str2duration.ParseDuration(value)
-	if err != nil {
-		return fmt.Errorf("invalid %s range %q: %w", label, value, err)
+func validateExecEvent(at string, clc calc.Calc) error {
+	if at == "" {
+		return errors.New("no event given, use --at")
 	}
-	if dur < 0 {
-		return fmt.Errorf("%s range %q must not be negative", label, value)
-	}
-	return nil
+	_, err := clc.GetTime(at)
+	return err
 }

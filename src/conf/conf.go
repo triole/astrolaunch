@@ -1,7 +1,6 @@
 package conf
 
 import (
-	"errors"
 	"os"
 	"time"
 
@@ -30,10 +29,17 @@ func (conf *Conf) ReadConf() {
 			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
-	for _, op := range conf.Content.Operations {
-		conf.validateOperation(op, conf.FileName)
+}
+
+func (conf *Conf) ReadOps() {
+	conf.validateDefaultRange()
+	for i := range conf.Content.Operations {
+		conf.applyDefaults(&conf.Content.Operations[i])
+		conf.validateOperation(conf.Content.Operations[i], conf.FileName)
 	}
+
 	opsRx := "^(?:" + conf.OpsFilter + ").*\\.ya?ml$"
+	var err error
 	conf.Content.OpsList, err = conf.find(conf.Content.OpsDir, opsRx)
 	if err != nil {
 		conf.Lg.Fatal(
@@ -43,17 +49,10 @@ func (conf *Conf) ReadConf() {
 			},
 		)
 	}
-}
-
-func (conf *Conf) ReadOps() {
 	for _, el := range conf.Content.OpsList {
 		op := conf.readOp(el)
-		if op.Range.Pre == "" {
-			op.Range.Pre = conf.Content.DefaultRange.Pre
-		}
-		if op.Range.Post == "" {
-			op.Range.Post = conf.Content.DefaultRange.Post
-		}
+		conf.applyDefaults(&op)
+		conf.validateOperation(op, el)
 		conf.Content.Operations = append(conf.Content.Operations, op)
 	}
 }
@@ -63,47 +62,66 @@ func (conf Conf) readOp(fn string) (op Operation) {
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not read file",
-			map[string]any{"path": conf.FileName, "error": err},
+			map[string]any{"path": fn, "error": err},
 		)
 	}
 	by, err = conf.templateFile(string(by))
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not expand config variables",
-			map[string]any{"path": conf.FileName, "error": err},
+			map[string]any{"path": fn, "error": err},
 		)
 	}
 	err = yaml.Unmarshal(by, &op)
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not unmarshal config",
-			map[string]any{"path": conf.FileName, "error": err},
+			map[string]any{"path": fn, "error": err},
 		)
 	}
-	conf.validateOperation(op, fn)
 	return
 }
 
 func (conf Conf) validateOperation(op Operation, path string) {
-	if len(op.Exec) == 0 {
+	if err := validateOperationValues(op); err != nil {
 		conf.Lg.Fatal(
-			"operation defines no exec commands",
+			"invalid operation",
 			map[string]any{
-				"path": path, "operation_name": op.Name,
-				"error": errors.New("empty exec list"),
+				"path": path, "operation_name": op.Name, "error": err,
 			},
 		)
 	}
-	for idx, cmd := range op.Exec {
-		if len(cmd) == 0 {
+}
+
+func (conf Conf) validateDefaultRange() {
+	ranges := []struct {
+		label string
+		value string
+	}{
+		{"default_range.pre", conf.Content.DefaultRange.Pre},
+		{"default_range.post", conf.Content.DefaultRange.Post},
+	}
+	for _, r := range ranges {
+		if r.value == "" {
+			continue
+		}
+		if err := ValidateRange(r.label, r.value); err != nil {
 			conf.Lg.Fatal(
-				"operation defines an empty exec command",
+				"invalid default range",
 				map[string]any{
-					"path": path, "operation_name": op.Name, "index": idx,
-					"error": errors.New("empty exec command"),
+					"path": conf.FileName, "range": r.label, "error": err,
 				},
 			)
 		}
+	}
+}
+
+func (conf Conf) applyDefaults(op *Operation) {
+	if op.Range.Pre == "" {
+		op.Range.Pre = conf.Content.DefaultRange.Pre
+	}
+	if op.Range.Post == "" {
+		op.Range.Post = conf.Content.DefaultRange.Post
 	}
 }
 
