@@ -1,10 +1,13 @@
 package logger
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLevelFiltering(t *testing.T) {
@@ -37,7 +40,7 @@ func TestLevelFiltering(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.level, func(t *testing.T) {
 			var buf strings.Builder
-			lg, err := NewLogger(tc.level, "", true)
+			lg, err := NewLogger(tc.level, "", true, false)
 			if err != nil {
 				t.Fatalf("NewLogger: %v", err)
 			}
@@ -63,7 +66,7 @@ func TestLevelFiltering(t *testing.T) {
 
 func TestUnknownLevelFallsBackToInfo(t *testing.T) {
 	var buf strings.Builder
-	lg, err := NewLogger("nonsense", "", true)
+	lg, err := NewLogger("nonsense", "", true, false)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -84,7 +87,7 @@ func TestUnknownLevelFallsBackToInfo(t *testing.T) {
 
 func TestNewLoggerOpensFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plg.log")
-	lg, err := NewLogger("info", path, true)
+	lg, err := NewLogger("info", path, true, false)
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
@@ -105,7 +108,7 @@ func TestNewLoggerOpensFile(t *testing.T) {
 func TestNewLoggerRejectsUnopenableFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "plg.log")
 
-	lg, err := NewLogger("info", path, true)
+	lg, err := NewLogger("info", path, true, false)
 	if err == nil {
 		t.Fatal("expected an error for a log file in a missing directory")
 	}
@@ -145,7 +148,7 @@ func TestColorPrefix(t *testing.T) {
 
 func TestNewLoggerStreamsNeedNoFile(t *testing.T) {
 	for _, name := range []string{"", "stdout", "/dev/stdout"} {
-		lg, err := NewLogger("info", name, true)
+		lg, err := NewLogger("info", name, true, false)
 		if err != nil {
 			t.Fatalf("NewLogger(%q): %v", name, err)
 		}
@@ -155,12 +158,66 @@ func TestNewLoggerStreamsNeedNoFile(t *testing.T) {
 	}
 
 	for _, name := range []string{"stderr", "/dev/stderr"} {
-		lg, err := NewLogger("info", name, true)
+		lg, err := NewLogger("info", name, true, false)
 		if err != nil {
 			t.Fatalf("NewLogger(%q): %v", name, err)
 		}
 		if lg.file != nil || lg.out != os.Stderr {
 			t.Fatalf("NewLogger(%q) did not use stderr: file=%v", name, lg.file)
 		}
+	}
+}
+
+func TestJSONOutput(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", true, true)
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+	t.Cleanup(func() { _ = lg.Close() })
+
+	lg.Info("hello", map[string]interface{}{
+		"alpha": "x",
+		"zeta":  1,
+		"err":   errors.New("boom"),
+		"when":  time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
+	})
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
+	}
+	if entry["level"] != "info" || entry["msg"] != "hello" {
+		t.Fatalf("unexpected level/msg: %#v", entry)
+	}
+	if entry["alpha"] != "x" || entry["zeta"] != float64(1) || entry["err"] != "boom" {
+		t.Fatalf("unexpected fields: %#v", entry)
+	}
+	if entry["when"] != "2024-01-02T03:04:05Z" {
+		t.Fatalf("unexpected time value: %#v", entry["when"])
+	}
+	if _, ok := entry["time"].(string); !ok {
+		t.Fatalf("time is not a string: %#v", entry["time"])
+	}
+}
+
+func TestJSONOutputFallsBackForUnsupportedValue(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", true, true)
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+	t.Cleanup(func() { _ = lg.Close() })
+
+	lg.Info("weird", map[string]interface{}{"ch": make(chan int)})
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v\noutput: %s", err, buf.String())
+	}
+	if entry["msg"] != "weird" || entry["ch"] == nil {
+		t.Fatalf("unexpected entry: %#v", entry)
 	}
 }

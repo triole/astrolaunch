@@ -24,6 +24,7 @@ var cli struct {
 	LogFile     string `help:"log file" default:"/dev/stdout"`
 	LogLevel    string `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
 	LogNoColors bool   `help:"disable output colours, print plain text"`
+	LogJSON     bool   `help:"enable json log, instead of text one"`
 	DryRun      bool   `help:"dry run, just print operations that would run" short:"n"`
 	ExecTimeout string `help:"timeout for each executed command" short:"t" default:"120s"`
 
@@ -33,7 +34,7 @@ var cli struct {
 	} `cmd:"" help:"print astro calculation for a certain date"`
 
 	Exec struct {
-		Cmd      []string `help:"command to run, flags always have to be in front" arg:"" optional:"" passthrough:""`
+		Cmd      []string `help:"command to run; astrolaunch flags must come before the command, later flags are passed through" arg:"" optional:"" passthrough:""`
 		At       string   `help:"event at which exec should trigger" short:"a"`
 		Location string   `help:"location as lat:lon, overrides the config location; if no location is configured (or it is 0:0), derive it from the system timezone" short:"l"`
 		Pre      string   `help:"pre range" short:"p" default:"2m"`

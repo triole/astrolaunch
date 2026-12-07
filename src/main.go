@@ -19,7 +19,7 @@ import (
 
 func main() {
 	parseArgs()
-	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.LogFile, cli.LogNoColors)
+	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.LogFile, cli.LogNoColors, cli.LogJSON)
 	if lgErr != nil {
 		fmt.Fprintf(os.Stderr, "can not initialize logger: %v\n", lgErr)
 		os.Exit(1)

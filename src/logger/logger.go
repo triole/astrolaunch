@@ -1,6 +1,6 @@
 // Package logger provides a minimal, zero-dependency logging implementation
 // using Go's standard library. Supports log levels, basic file output,
-// and timestamp formatting.
+// timestamp formatting, and optional JSON lines.
 //
 // Filtering policy: a message is written when its severity is enabled by the
 // configured level.
@@ -18,6 +18,7 @@
 package logger
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -42,19 +43,20 @@ const (
 // Logger writes level-filtered, timestamped log lines. It is safe for
 // concurrent use.
 type Logger struct {
-	mu     sync.Mutex
-	level  Level
-	out    io.Writer
-	file   *os.File // file handle for cleanup, nil if stdout/stderr
-	colors bool
-	closed bool // track if already closed
-	format string
+	mu         sync.Mutex
+	level      Level
+	out        io.Writer
+	file       *os.File // file handle for cleanup, nil if stdout/stderr
+	colors     bool
+	jsonOutput bool
+	closed     bool // track if already closed
+	format     string
 }
 
 // NewLogger creates a logger with the given level and output. A log file that
 // cannot be opened is returned as an error, so the caller decides how to
 // report it instead of the process dying inside the constructor.
-func NewLogger(levelStr string, logFile string, noColors bool) (*Logger, error) {
+func NewLogger(levelStr string, logFile string, noColors bool, jsonOutput bool) (*Logger, error) {
 	// Parse log level
 	level := InfoLevel
 	switch strings.ToLower(levelStr) {
@@ -95,11 +97,12 @@ func NewLogger(levelStr string, logFile string, noColors bool) (*Logger, error) 
 	}
 
 	return &Logger{
-		level:  level,
-		out:    output,
-		file:   file,
-		colors: !noColors,
-		format: format,
+		level:      level,
+		out:        output,
+		file:       file,
+		colors:     !noColors,
+		jsonOutput: jsonOutput,
+		format:     format,
 	}, nil
 }
 
@@ -150,6 +153,57 @@ func (l *Logger) colorPrefix(level string) string {
 	return "[" + level + "]"
 }
 
+// write emits one log line in the configured format.
+func (l *Logger) write(level string, msg string, fields map[string]interface{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.jsonOutput {
+		l.writeJSON(level, msg, fields)
+		return
+	}
+
+	fmt.Fprintf(
+		l.out, l.format,
+		l.colorPrefix(level), formatTime(), msg, formatFields(fields),
+	)
+}
+
+// writeJSON emits one JSON object per line. The caller must hold l.mu.
+func (l *Logger) writeJSON(level string, msg string, fields map[string]interface{}) {
+	entry := make(map[string]interface{}, len(fields)+3)
+	for k, v := range fields {
+		entry[k] = jsonValue(v)
+	}
+	entry["time"] = time.Now().Format(time.RFC3339Nano)
+	entry["level"] = strings.ToLower(level)
+	entry["msg"] = msg
+
+	by, err := json.Marshal(entry)
+	if err != nil {
+		// Logging must not fail because one field is not JSON-encodable.
+		by, _ = json.Marshal(map[string]interface{}{
+			"time":      time.Now().Format(time.RFC3339Nano),
+			"level":     strings.ToLower(level),
+			"msg":       msg,
+			"log_error": err.Error(),
+		})
+	}
+	fmt.Fprintln(l.out, string(by))
+}
+
+// jsonValue converts errors to strings and falls back to fmt.Sprint for values
+// that encoding/json cannot represent.
+func jsonValue(v interface{}) interface{} {
+	if err, ok := v.(error); ok {
+		return err.Error()
+	}
+	if _, err := json.Marshal(v); err != nil {
+		return fmt.Sprint(v)
+	}
+	return v
+}
+
 // shows reports whether a message of severity msg is enabled at the
 // configured level. See the package documentation for the policy.
 func (l *Logger) shows(msg Level) bool {
@@ -176,48 +230,28 @@ func (l *Logger) SetOutput(w io.Writer) {
 // Debug logs a message at debug level
 func (l *Logger) Debug(msg string, fields map[string]interface{}) {
 	if l.shows(DebugLevel) {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		fmt.Fprintf(
-			l.out, l.format,
-			l.colorPrefix("DEBUG"), formatTime(), msg, formatFields(fields),
-		)
+		l.write("DEBUG", msg, fields)
 	}
 }
 
 // Info logs a message at info level
 func (l *Logger) Info(msg string, fields map[string]interface{}) {
 	if l.shows(InfoLevel) {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		fmt.Fprintf(
-			l.out, l.format,
-			l.colorPrefix("INFO"), formatTime(), msg, formatFields(fields),
-		)
+		l.write("INFO", msg, fields)
 	}
 }
 
 // Warn logs a message at warn level
 func (l *Logger) Warn(msg string, fields map[string]interface{}) {
 	if l.shows(WarnLevel) {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		fmt.Fprintf(
-			l.out, l.format,
-			l.colorPrefix("WARN"), formatTime(), msg, formatFields(fields),
-		)
+		l.write("WARN", msg, fields)
 	}
 }
 
 // Error logs a message at error level
 func (l *Logger) Error(msg string, fields map[string]interface{}) {
 	if l.shows(ErrorLevel) {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		fmt.Fprintf(
-			l.out, l.format,
-			l.colorPrefix("ERROR"), formatTime(), msg, formatFields(fields),
-		)
+		l.write("ERROR", msg, fields)
 	}
 }
 
@@ -242,12 +276,7 @@ func (l *Logger) Close() error {
 // Fatal logs a message at fatal level, flushes, and exits.
 func (l *Logger) Fatal(msg string, fields map[string]interface{}) {
 	if l.shows(FatalLevel) {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		fmt.Fprintf(
-			l.out, l.format,
-			l.colorPrefix("FATAL"), formatTime(), msg, formatFields(fields),
-		)
+		l.write("FATAL", msg, fields)
 		// Flush output before exit
 		if f, ok := l.out.(interface{ Sync() error }); ok {
 			f.Sync()
