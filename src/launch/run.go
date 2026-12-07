@@ -8,6 +8,12 @@ import (
 )
 
 func (la Launch) WaitAndRun() int {
+	if len(la.Conf.Content.Operations) == 0 {
+		la.Lg.Error("no operations to wait for", map[string]any{})
+		return 1
+	}
+	// exec creates all its operations from the same event and range, so the
+	// first operation represents the wait condition for the whole invocation.
 	if code := la.runTicker(la.Conf.Content.Operations[0]); code != 0 {
 		return code
 	}

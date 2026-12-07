@@ -109,7 +109,7 @@ astrolaunch calc -d 20241112 -r 3
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
-astrolaunch exec --log-level debug --log-json -w -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
+astrolaunch exec --log-level debug --log-json -w --max 2h -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
 astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
 
 # override the config location for one run
@@ -122,9 +122,11 @@ astrolaunch ops -f test
 astrolaunch list
 ```
 
-`-w` makes `exec` wait until the event window is reached; without it, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
+`-w` makes `exec` wait until the event window is reached; `--max` (default `6h`) limits the wait. Without `-w`, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
 
-`exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same event. Each value is split into argv with shell-like quoting (single and double quotes, backslash escapes), without variable expansion, globbing, or a shell.
+`exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same event. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
+
+Repeating `--cmd` creates separate operations. To run several commands inside one operation, use an operations file with an `exec` list. `exec` runs only the commands given with `--cmd`; use `ops` for configured operations. `exec` no longer accepts a positional command: `astrolaunch exec ... date` becomes `astrolaunch exec ... --cmd date`.
 
 `--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 

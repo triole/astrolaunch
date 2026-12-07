@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	str2duration "github.com/xhit/go-str2duration/v2"
 )
 
 func main() {
@@ -109,7 +111,7 @@ func main() {
 		if err != nil {
 			lg.Fatal("invalid exec command", map[string]any{"error": err})
 		}
-		cnf.Content.Operations = append(cnf.Content.Operations, ops...)
+		cnf.Content.Operations = ops
 	case "list":
 		printEventKeys("sun", clc.Sun)
 		printEventKeys("moon", clc.Moon)
@@ -130,6 +132,17 @@ func main() {
 	la := launch.Init(cnf, clc, lg)
 	la.Timeout = execTimeout
 	if cli.Exec.Wait {
+		maxWait, maxErr := str2duration.ParseDuration(cli.Exec.Max)
+		if maxErr == nil && maxWait <= 0 {
+			maxErr = errors.New("max wait must be greater than zero")
+		}
+		if maxErr != nil {
+			lg.Fatal(
+				"invalid max wait, use a duration like 6h",
+				map[string]any{"error": maxErr, "value": cli.Exec.Max},
+			)
+		}
+		la.MaxWait = maxWait
 		programExitCode = la.WaitAndRun()
 	} else {
 		programExitCode = la.Run()
@@ -255,17 +268,23 @@ func parseLocation(value string) (lat, lon float64, err error) {
 func execOperations(
 	cmds []string, at, pre, post string,
 ) ([]conf.Operation, error) {
+	if err := validateRange("pre", pre); err != nil {
+		return nil, err
+	}
+	if err := validateRange("post", post); err != nil {
+		return nil, err
+	}
 	ops := make([]conf.Operation, 0, len(cmds))
 	for i, raw := range cmds {
 		argv, err := splitCommand(raw)
 		if err != nil {
-			return nil, fmt.Errorf("command %d: %w", i+1, err)
+			return nil, fmt.Errorf("command %d %q: %w", i+1, raw, err)
 		}
 		if len(argv) == 0 {
-			return nil, fmt.Errorf("command %d is empty", i+1)
+			return nil, fmt.Errorf("command %d %q is empty", i+1, raw)
 		}
 		if argv[0] == "" {
-			return nil, fmt.Errorf("command %d has an empty executable", i+1)
+			return nil, fmt.Errorf("command %d %q has an empty executable", i+1, raw)
 		}
 		ops = append(ops, conf.Operation{
 			Name:  fmt.Sprintf("cmd%d", i+1),
@@ -275,4 +294,15 @@ func execOperations(
 		})
 	}
 	return ops, nil
+}
+
+func validateRange(label, value string) error {
+	dur, err := str2duration.ParseDuration(value)
+	if err != nil {
+		return fmt.Errorf("invalid %s range %q: %w", label, value, err)
+	}
+	if dur < 0 {
+		return fmt.Errorf("%s range %q must not be negative", label, value)
+	}
+	return nil
 }

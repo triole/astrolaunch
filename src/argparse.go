@@ -34,13 +34,13 @@ var cli struct {
 	} `cmd:"" help:"print astro calculation for a certain date"`
 
 	Exec struct {
-		Cmd      []string `help:"command to run; repeat --cmd for multiple operations" short:"x" sep:"none"`
+		Cmd      []string `help:"command line to run; quote the whole command and repeat --cmd for multiple operations" short:"x" sep:"none"`
 		At       string   `help:"event at which exec should trigger" short:"a"`
 		Location string   `help:"location as lat:lon, overrides the config location; if no location is configured (or it is 0:0), derive it from the system timezone" short:"l"`
 		Pre      string   `help:"pre range" short:"p" default:"2m"`
 		Post     string   `help:"post range" short:"q" default:"5m"`
-		Wait     bool     `help:"wait until astro date met, default is to do nothing in case it isn't" short:"w"`
-		Max      string   `help:"max wait time, only relevant together with -w" default:"6h"`
+		Wait     bool     `help:"wait until the astro event window is reached" short:"w"`
+		Max      string   `help:"maximum time to wait with -w" default:"6h"`
 	} `cmd:"" help:"execute given commands, if event trigger matches, exit if not"`
 
 	Ops struct {

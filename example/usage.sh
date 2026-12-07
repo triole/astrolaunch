@@ -6,7 +6,7 @@ astrolaunch calc -d 20241112 -r 3
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
-astrolaunch exec --log-level debug --log-json -w -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
+astrolaunch exec --log-level debug --log-json -w --max 2h -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
 astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
 
 # override the config location for one run

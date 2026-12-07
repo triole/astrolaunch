@@ -12,6 +12,7 @@ type Launch struct {
 	Calc    calc.Calc
 	Lg      *logger.Logger
 	Timeout time.Duration
+	MaxWait time.Duration
 }
 
 func Init(conf conf.Conf, calc calc.Calc, lg *logger.Logger) (la Launch) {

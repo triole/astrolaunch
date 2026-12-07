@@ -1,8 +1,12 @@
 package main
 
 import (
-	"reflect"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/alecthomas/kong"
 )
 
 func TestSplitCommand(t *testing.T) {
@@ -39,6 +43,47 @@ func TestSplitCommand(t *testing.T) {
 			input: `echo ""`,
 			want:  []string{"echo", ""},
 		},
+		{
+			name:  "windows path in double quotes",
+			input: `copy "C:\foo\bar.txt" "D:\baz.txt"`,
+			want:  []string{"copy", `C:\foo\bar.txt`, `D:\baz.txt`},
+		},
+		{
+			name:  "windows path with space",
+			input: `"C:\Program Files\app.exe"`,
+			want:  []string{`C:\Program Files\app.exe`},
+		},
+		{
+			name:  "backslash before ordinary char",
+			input: `echo a\nb`,
+			want:  []string{"echo", `a\nb`},
+		},
+		{
+			name:  "escaped double quote",
+			input: `echo \"hi\"`,
+			want:  []string{"echo", `"hi"`},
+		},
+		{
+			name:  "escaped backslash",
+			input: `echo a\\b`,
+			want:  []string{"echo", `a\b`},
+		},
+		{
+			name:  "backslash in double quotes",
+			input: `echo "a\b"`,
+			want:  []string{"echo", `a\b`},
+		},
+		{
+			name:  "escaped quote in double quotes",
+			input: `echo "a\"b"`,
+			want:  []string{"echo", `a"b`},
+		},
+		{
+			name:  "adjacent quoted segments",
+			input: `echo a"b c"d`,
+			want:  []string{"echo", "ab cd"},
+		},
+		{name: "tab separated", input: "echo\tdate", want: []string{"echo", "date"}},
 		{name: "only whitespace", input: " \t\n", want: nil},
 		{name: "unterminated single quote", input: `echo 'hi`, wantErr: true},
 		{name: "unterminated double quote", input: `echo "hi`, wantErr: true},
@@ -57,7 +102,7 @@ func TestSplitCommand(t *testing.T) {
 			if err != nil {
 				t.Fatalf("splitCommand(%q) error: %v", tc.input, err)
 			}
-			if !reflect.DeepEqual(got, tc.want) {
+			if !slices.Equal(got, tc.want) {
 				t.Fatalf("splitCommand(%q) = %#v, want %#v", tc.input, got, tc.want)
 			}
 		})
@@ -91,10 +136,10 @@ func TestExecOperations(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(ops[0].Exec[0], []string{"date"}) {
+	if !slices.Equal(ops[0].Exec[0], []string{"date"}) {
 		t.Fatalf("first command = %#v", ops[0].Exec[0])
 	}
-	if !reflect.DeepEqual(ops[1].Exec[0], []string{"echo", "this is dawn"}) {
+	if !slices.Equal(ops[1].Exec[0], []string{"echo", "this is dawn"}) {
 		t.Fatalf("second command = %#v", ops[1].Exec[0])
 	}
 }
@@ -103,16 +148,93 @@ func TestExecOperationsErrors(t *testing.T) {
 	tests := []struct {
 		name string
 		cmds []string
+		pre  string
+		post string
 	}{
-		{name: "unterminated quote", cmds: []string{`echo "hi`}},
-		{name: "empty command", cmds: []string{"  "}},
-		{name: "empty executable", cmds: []string{`""`}},
+		{name: "unterminated quote", cmds: []string{`echo "hi`}, pre: "1m", post: "2h"},
+		{name: "empty command", cmds: []string{"  "}, pre: "1m", post: "2h"},
+		{name: "empty executable", cmds: []string{`""`}, pre: "1m", post: "2h"},
+		{name: "invalid pre", cmds: []string{"date"}, pre: "nope", post: "2h"},
+		{name: "invalid post", cmds: []string{"date"}, pre: "1m", post: "nope"},
+		{name: "negative pre", cmds: []string{"date"}, pre: "-1m", post: "2h"},
+		{name: "negative post", cmds: []string{"date"}, pre: "1m", post: "-1m"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := execOperations(tc.cmds, "sun.dawn", "1m", "2h"); err == nil {
+			if _, err := execOperations(tc.cmds, "sun.dawn", tc.pre, tc.post); err == nil {
 				t.Fatal("execOperations() succeeded, want error")
+			}
+		})
+	}
+}
+
+func TestExecOperationsErrorNamesCommand(t *testing.T) {
+	raw := `echo "hi`
+	_, err := execOperations([]string{raw}, "sun.dawn", "1m", "2h")
+	if err == nil {
+		t.Fatal("execOperations() succeeded, want error")
+	}
+	quoted := fmt.Sprintf("%q", raw)
+	if !strings.Contains(err.Error(), quoted) {
+		t.Fatalf("error %q does not contain command %q", err, quoted)
+	}
+}
+
+func TestExecCmdFlag(t *testing.T) {
+	old := cli
+	t.Cleanup(func() { cli = old })
+
+	tests := []struct {
+		name    string
+		args    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "repeated",
+			args: []string{"exec", "--cmd", "date", "--cmd", "echo hi"},
+			want: []string{"date", "echo hi"},
+		},
+		{
+			name: "short alias",
+			args: []string{"exec", "-x", "date", "-x", "echo hi"},
+			want: []string{"date", "echo hi"},
+		},
+		{
+			name: "comma preserved",
+			args: []string{"exec", "--cmd", "echo a,b"},
+			want: []string{"echo a,b"},
+		},
+		{
+			name:    "positional rejected",
+			args:    []string{"exec", "date"},
+			wantErr: true,
+		},
+		{
+			name:    "missing value",
+			args:    []string{"exec", "--cmd"},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cli = old
+			cli.Exec.Cmd = nil
+			parser := kong.Must(&cli, kong.Vars{"configFile": "test.yaml"})
+			_, err := parser.Parse(tc.args)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("Parse(%q) succeeded, want error", tc.args)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse(%q) error: %v", tc.args, err)
+			}
+			if !slices.Equal(cli.Exec.Cmd, tc.want) {
+				t.Fatalf("Cmd = %#v, want %#v", cli.Exec.Cmd, tc.want)
 			}
 		})
 	}

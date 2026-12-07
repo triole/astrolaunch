@@ -11,12 +11,20 @@ func (la Launch) runTicker(op conf.Operation) int {
 	var err error
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
+
+	var timeout <-chan time.Time
+	if la.MaxWait > 0 {
+		timer := time.NewTimer(la.MaxWait)
+		defer timer.Stop()
+		timeout = timer.C
+	}
+
+	for {
 		la.Conf.SetNow(time.Now())
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
 			la.Lg.Error(
-				"operation skipped to due value fetch error",
+				"operation skipped due to value fetch error",
 				map[string]any{"error": err, "operation_name": op.Name},
 			)
 			if errors.Is(err, calc.ErrInvalidSelector) {
@@ -36,6 +44,15 @@ func (la Launch) runTicker(op conf.Operation) int {
 				return 0
 			}
 		}
+
+		select {
+		case <-timeout:
+			la.Lg.Error(
+				"wait timed out",
+				map[string]any{"max_wait": la.MaxWait, "operation_name": op.Name},
+			)
+			return 1
+		case <-ticker.C:
+		}
 	}
-	return 0
 }
