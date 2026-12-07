@@ -24,7 +24,7 @@ func (la Launch) Run() (programExitCode int) {
 		var diff time.Duration
 		fits := false
 
-		la.Conf.SetNow(time.Now())
+		la.refreshCalc()
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
 			if programExitCode == 0 {

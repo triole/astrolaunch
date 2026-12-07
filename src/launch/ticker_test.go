@@ -58,10 +58,13 @@ func TestRunTickerRunsImmediatelyWhenFits(t *testing.T) {
 	}
 }
 
-func TestInitSetsDefaultMaxWait(t *testing.T) {
+func TestInitSetsDefaults(t *testing.T) {
 	la := Init(conf.Conf{}, calc.Calc{}, testLogger(t))
 	if la.MaxWait != defaultMaxWait {
 		t.Fatalf("MaxWait = %s, want %s", la.MaxWait, defaultMaxWait)
+	}
+	if !la.CalcReady {
+		t.Fatal("CalcReady = false, want true")
 	}
 }
 
@@ -79,5 +82,23 @@ func TestRunTickerFailsOnUnavailableEvent(t *testing.T) {
 	})
 	if code != 1 {
 		t.Fatalf("runTicker() = %d, want 1 for an unavailable event", code)
+	}
+}
+
+func TestRunTickerRunsImmediatelyWithCalcReady(t *testing.T) {
+	la := Launch{
+		Calc:      calc.Init(time.Now(), 51.5, -0.1),
+		Lg:        testLogger(t),
+		MaxWait:   time.Hour,
+		CalcReady: true,
+	}
+
+	code := la.runTicker(conf.Operation{
+		Name:  "solar noon",
+		At:    "sun.solar_noon",
+		Range: conf.Range{Pre: "48h", Post: "48h"},
+	})
+	if code != 0 {
+		t.Fatalf("runTicker() = %d, want 0", code)
 	}
 }

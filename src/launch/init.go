@@ -8,22 +8,24 @@ import (
 )
 
 type Launch struct {
-	Conf    conf.Conf
-	Calc    calc.Calc
-	Lg      *logger.Logger
-	Timeout time.Duration
-	MaxWait time.Duration
+	Conf      conf.Conf
+	Calc      calc.Calc
+	Lg        *logger.Logger
+	Timeout   time.Duration
+	MaxWait   time.Duration
+	CalcReady bool // refresh Calc with current time before use
 }
 
 const defaultMaxWait = 6 * time.Hour
 
 func Init(conf conf.Conf, calc calc.Calc, lg *logger.Logger) (la Launch) {
 	return Launch{
-		Conf:    conf,
-		Calc:    calc,
-		Lg:      lg,
-		Timeout: defaultExecTimeout,
-		MaxWait: defaultMaxWait,
+		Conf:      conf,
+		Calc:      calc,
+		Lg:        lg,
+		Timeout:   defaultExecTimeout,
+		MaxWait:   defaultMaxWait,
+		CalcReady: true,
 	}
 }
 
@@ -32,4 +34,18 @@ func new() (la Launch) {
 	la.Timeout = defaultExecTimeout
 	la.MaxWait = defaultMaxWait
 	return
+}
+
+// refreshCalc updates the current time and reinitializes the astro data when
+// the launch has a usable Calc. This lets long waits cross date boundaries.
+func (la *Launch) refreshCalc() {
+	la.refreshCalcAt(time.Now())
+}
+
+func (la *Launch) refreshCalcAt(now time.Time) {
+	la.Conf.SetNow(now)
+	if !la.CalcReady {
+		return
+	}
+	la.Calc = calc.Init(la.Conf.Now.UTC, la.Calc.Location.Lat, la.Calc.Location.Lon)
 }

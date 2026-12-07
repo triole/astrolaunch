@@ -37,3 +37,23 @@ func TestValidateExecEvent(t *testing.T) {
 		})
 	}
 }
+
+func TestParseMaxWait(t *testing.T) {
+	valid := []string{"6h", "1d", "1m"}
+	for _, value := range valid {
+		dur, err := parseMaxWait(value)
+		if err != nil {
+			t.Fatalf("parseMaxWait(%q) error: %v", value, err)
+		}
+		if dur <= 0 {
+			t.Fatalf("parseMaxWait(%q) = %s, want positive duration", value, dur)
+		}
+	}
+
+	invalid := []string{"", "nope", "0", "-1m"}
+	for _, value := range invalid {
+		if _, err := parseMaxWait(value); err == nil {
+			t.Fatalf("parseMaxWait(%q) succeeded, want error", value)
+		}
+	}
+}

@@ -139,11 +139,8 @@ func main() {
 	var programExitCode int
 	la := launch.Init(cnf, clc, lg)
 	la.Timeout = execTimeout
-	if cli.Exec.Wait {
-		maxWait, maxErr := str2duration.ParseDuration(cli.Exec.Max)
-		if maxErr == nil && maxWait <= 0 {
-			maxErr = errors.New("max wait must be greater than zero")
-		}
+	if cli.Action == "exec" {
+		maxWait, maxErr := parseMaxWait(cli.Exec.Max)
 		if maxErr != nil {
 			lg.Fatal(
 				"invalid max wait, use a duration like 6h",
@@ -151,6 +148,8 @@ func main() {
 			)
 		}
 		la.MaxWait = maxWait
+	}
+	if cli.Exec.Wait {
 		programExitCode = la.WaitAndRun()
 	} else {
 		programExitCode = la.Run()
@@ -310,4 +309,15 @@ func validateExecEvent(at string, clc calc.Calc) error {
 	}
 	_, err := clc.GetTime(at)
 	return err
+}
+
+func parseMaxWait(value string) (time.Duration, error) {
+	dur, err := str2duration.ParseDuration(value)
+	if err != nil {
+		return 0, err
+	}
+	if dur <= 0 {
+		return 0, errors.New("max wait must be greater than zero")
+	}
+	return dur, nil
 }

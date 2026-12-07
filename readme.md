@@ -124,7 +124,7 @@ astrolaunch ops -f test
 astrolaunch list
 ```
 
-`-w` makes `exec` wait until the event window is reached; `--max` (default `6h`) limits the wait. Without `-w`, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
+`-w` makes `exec` wait until the event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight; make sure `--max` covers the full wait. Without `-w`, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
 
 `exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same event. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 

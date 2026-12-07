@@ -51,3 +51,27 @@ func TestRunFailsOnEventResolutionError(t *testing.T) {
 		})
 	}
 }
+
+func TestRunRefreshesCalcWhenReady(t *testing.T) {
+	c := calc.Init(time.Now(), 51.5, -0.1)
+	la := Launch{
+		Conf: conf.Conf{
+			DryRun: true,
+			Content: conf.ConfContent{
+				Operations: []conf.Operation{{
+					Name:  "solar noon",
+					At:    "sun.solar_noon",
+					Range: conf.Range{Pre: "48h", Post: "48h"},
+					Exec:  [][]string{{"echo", "x"}},
+				}},
+			},
+		},
+		Calc:      c,
+		Lg:        testLogger(t),
+		CalcReady: true,
+	}
+
+	if code := la.Run(); code != 0 {
+		t.Fatalf("Run() = %d, want 0", code)
+	}
+}

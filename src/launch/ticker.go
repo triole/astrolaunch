@@ -18,7 +18,7 @@ func (la Launch) runTicker(op conf.Operation) int {
 	}
 
 	for {
-		la.Conf.SetNow(time.Now())
+		la.refreshCalc()
 		op.AtTime, err = la.Calc.GetTime(op.At)
 		if err != nil {
 			la.Lg.Error(
