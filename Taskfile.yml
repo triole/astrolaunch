@@ -3,6 +3,8 @@ version: '3'
 
 vars:
   SOURCE_FOLDER: src
+  GO_VERSION:
+    sh: go version | rg --pcre2 -o "(?<=go)[0-9\.]+"
 
 tasks:
   default:
@@ -20,6 +22,7 @@ tasks:
   up:
     desc: upgrade go dependencies
     cmds:
+      - cmd: go mod edit -go {{.GO_VERSION}}
       - cmd: go get -u ./...
       - cmd: go mod tidy
 

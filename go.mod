@@ -1,6 +1,6 @@
 module astrolaunch
 
-go 1.23.0
+go 1.27.4
 
 require (
 	github.com/alecthomas/kong v1.17.0
