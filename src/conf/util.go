@@ -7,33 +7,22 @@ import (
 	"regexp"
 )
 
+// find returns the files below basedir whose name matches rxFilter. It does
+// not log: the caller reports the returned error once, with the config
+// context it already has.
 func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err error) {
 	filelist = []string{}
 	inf, err := os.Stat(basedir)
 	if err != nil {
-		conf.Lg.Error(
-			"unable to access folder", map[string]interface{}{
-				"path": basedir, "error": err,
-			},
-		)
-		return
+		return filelist, fmt.Errorf("access folder %q: %w", basedir, err)
 	}
 	if !inf.IsDir() {
-		err = fmt.Errorf("not a folder: %s", basedir)
-		conf.Lg.Error(
-			"path is not a folder, please provide a directory",
-			map[string]interface{}{"path": basedir, "error": err},
-		)
-		return
+		return filelist, fmt.Errorf("not a folder: %s", basedir)
 	}
 
 	rxf, err := regexp.Compile(rxFilter)
 	if err != nil {
-		conf.Lg.Error(
-			"invalid file filter regex",
-			map[string]interface{}{"filter": rxFilter, "error": err},
-		)
-		return
+		return filelist, fmt.Errorf("invalid file filter %q: %w", rxFilter, err)
 	}
 	err = filepath.Walk(basedir, func(path string, f os.FileInfo, err error) error {
 		if rxf.MatchString(filepath.Base(path)) {
@@ -43,13 +32,13 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 					filelist = append(filelist, path)
 				}
 			} else {
-				conf.Lg.Info("stat file failed", map[string]interface{}{"path": path, "error": err})
+				conf.Lg.Warn("stat file failed", map[string]interface{}{"path": path, "error": err})
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		conf.Lg.Error("find files failed", map[string]interface{}{"path": basedir, "error": err})
+		return filelist, fmt.Errorf("walk folder %q: %w", basedir, err)
 	}
-	return
+	return filelist, nil
 }

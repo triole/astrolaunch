@@ -19,11 +19,12 @@ import (
 
 func main() {
 	parseArgs()
-	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.LogFile, cli.LogJSON)
+	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.LogFile, cli.LogJSON, cli.LogColor)
 	if lgErr != nil {
 		fmt.Fprintf(os.Stderr, "can not initialize logger: %v\n", lgErr)
 		os.Exit(1)
 	}
+	lg.SetMaxBytes(cli.LogMaxBytes)
 	execTimeout, timeoutErr := time.ParseDuration(cli.ExecTimeout)
 	if timeoutErr == nil && execTimeout <= 0 {
 		timeoutErr = errors.New("exec timeout must be greater than zero")

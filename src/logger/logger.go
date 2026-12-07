@@ -2,23 +2,24 @@
 // using Go's standard library. Supports log levels, basic file output,
 // timestamp formatting, and optional JSON lines.
 //
-// Filtering policy: a message is written when its severity is enabled by the
-// configured level.
+// Filtering policy: a message is written when its severity is at or above the
+// configured level, so the levels behave as the usual severity thresholds:
 //
-//	trace, debug: everything
-//	info:         informational messages and errors, but not warnings
-//	warn:         warnings and errors
-//	error, fatal: errors only
+//	trace: trace, debug, info, warn, error, fatal
+//	debug: debug, info, warn, error, fatal
+//	info:  info, warn, error, fatal
+//	warn:  warn, error, fatal
+//	error: error, fatal
+//	fatal: fatal only
 //
-// Warnings are deliberately not part of the info output: in this tool a
-// warning means an expected problem, such as a plug that does not answer while
-// sweeping a range. The default run therefore stays quiet and --log-level warn
-// surfaces those messages.
+// A warning is therefore visible at the default info level, and errors stay
+// visible at warn.
 
 package logger
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -59,39 +60,31 @@ type Logger struct {
 	jsonOutput bool
 	closed     bool // track if already closed
 	format     string
+	maxBytes   int64 // rotate the log file at this size, 0 disables
+	size       int64 // bytes written to the current log file
 }
 
-// NewLogger creates a logger with the given level and output. A log file that
-// cannot be opened is returned as an error, so the caller decides how to
-// report it instead of the process dying inside the constructor.
-func NewLogger(levelStr string, logFile string, jsonOutput bool) (*Logger, error) {
-	// Parse log level
-	level := InfoLevel
-	switch strings.ToLower(levelStr) {
-	case "trace":
-		level = TraceLevel
-	case "debug":
-		level = DebugLevel
-	case "info":
-		level = InfoLevel
-	case "warn":
-		level = WarnLevel
-	case "error":
-		level = ErrorLevel
-	case "fatal":
-		level = FatalLevel
+// NewLogger creates a logger with the given level and output. An unknown level
+// and a log file that cannot be opened are returned as errors, so the caller
+// decides how to report them instead of the process dying inside the
+// constructor.
+func NewLogger(levelStr string, logFile string, jsonOutput bool, colorMode string) (*Logger, error) {
+	level, err := parseLevel(levelStr)
+	if err != nil {
+		return nil, err
 	}
 
 	// Set output destination. The standard streams are used directly, so no
-	// file has to exist; any other name is opened for appending.
+	// file has to exist; any other name is opened for appending. A single dash
+	// means stdout, as usual for command line tools.
 	output := os.Stdout
 	file := (*os.File)(nil)
 	switch logFile {
-	case "", "stdout", "/dev/stdout":
+	case "", "-", "stdout", "/dev/stdout":
 	case "stderr", "/dev/stderr":
 		output = os.Stderr
 	default:
-		f, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		f, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {
 			return nil, fmt.Errorf("open log file: %w", err)
 		}
@@ -100,46 +93,77 @@ func NewLogger(levelStr string, logFile string, jsonOutput bool) (*Logger, error
 	}
 
 	format := "%-14s %s %-32s %s"
-	colors := colorsEnabled(isTerminal(output))
+	colors := colorsEnabled(colorMode, isTerminal(output))
 	if !colors {
 		format = "%-5s %s %-32s %s"
 	}
 
-	return &Logger{
+	lg := &Logger{
 		level:      level,
 		out:        output,
 		file:       file,
 		colors:     colors,
 		jsonOutput: jsonOutput,
 		format:     format,
-	}, nil
+	}
+	if file != nil {
+		if info, statErr := file.Stat(); statErr == nil {
+			lg.size = info.Size()
+		}
+	}
+	return lg, nil
 }
 
-// colorsEnabled reports whether ANSI colors should be emitted. Colors are off
-// when NO_COLOR is set or when the destination is not a terminal.
-func colorsEnabled(tty bool) bool {
+// parseLevel maps a level name to its severity. The empty string selects the
+// default level, so callers that do not expose a level still get info.
+func parseLevel(s string) (Level, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "info":
+		return InfoLevel, nil
+	case "trace":
+		return TraceLevel, nil
+	case "debug":
+		return DebugLevel, nil
+	case "warn":
+		return WarnLevel, nil
+	case "error":
+		return ErrorLevel, nil
+	case "fatal":
+		return FatalLevel, nil
+	default:
+		return InfoLevel, fmt.Errorf(
+			"unknown log level %q, use trace, debug, info, warn, error or fatal", s,
+		)
+	}
+}
+
+// colorsEnabled reports whether ANSI colors should be emitted. "always" and
+// "never" override detection; "auto" honors NO_COLOR and terminal detection.
+func colorsEnabled(mode string, tty bool) bool {
+	switch strings.ToLower(mode) {
+	case "always":
+		return true
+	case "never":
+		return false
+	}
 	if os.Getenv("NO_COLOR") != "" {
 		return false
 	}
 	return tty
 }
 
-// isTerminal reports whether w is a character device (typically a terminal).
+// isTerminal reports whether w is a terminal.
 func isTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	if !ok {
 		return false
 	}
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
+	return isTerminalFile(f)
 }
 
-// formatTime returns timestamp string
-func formatTime() string {
-	return time.Now().Format("[2006-01-02 15:04:05.000 MST]")
+// formatTime returns the timestamp string for t.
+func formatTime(t time.Time) string {
+	return t.Format("[2006-01-02 15:04:05.000 MST]")
 }
 
 // levelColors maps a log level to its ANSI colour code.
@@ -186,7 +210,7 @@ func (l *Logger) formatFields(fields map[string]interface{}) string {
 
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		key := k + "="
+		key := escapeText(k) + "="
 		if l.colors {
 			key = ansiDim + key + ansiReset
 		}
@@ -199,13 +223,13 @@ func (l *Logger) formatFields(fields map[string]interface{}) string {
 func (l *Logger) styleValue(v interface{}) string {
 	switch x := v.(type) {
 	case error:
-		return l.paint(ansiRed, x.Error())
+		return l.paint(ansiRed, escapeText(x.Error()))
 	case string:
-		return l.paint(ansiGreen, x)
+		return l.paint(ansiGreen, escapeText(x))
 	case time.Duration:
 		return l.paint(ansiCyan, x.String())
 	case time.Time:
-		return l.paint(ansiDim, x.Format(time.RFC3339))
+		return l.paint(ansiDim, x.Format(time.RFC3339Nano))
 	case bool:
 		return l.paint(ansiMagenta, fmt.Sprint(x))
 	case int, int8, int16, int32, int64,
@@ -213,8 +237,38 @@ func (l *Logger) styleValue(v interface{}) string {
 		float32, float64:
 		return l.paint(ansiYellow, fmt.Sprint(x))
 	default:
-		return fmt.Sprint(x)
+		return escapeText(fmt.Sprint(x))
 	}
+}
+
+// escapeText prevents field values from injecting control characters or ANSI
+// sequences into the text log.
+func escapeText(s string) string {
+	if !strings.ContainsFunc(s, isControl) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if isControl(r) {
+				fmt.Fprintf(&b, `\x%02x`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	return b.String()
+}
+
+func isControl(r rune) bool {
+	return r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f)
 }
 
 // colorPrefix returns ANSI color codes if colors enabled
@@ -231,72 +285,158 @@ func (l *Logger) colorPrefix(level string) string {
 
 // write emits one log line in the configured format.
 func (l *Logger) write(level string, msg string, fields map[string]interface{}) {
-	line := l.render(level, msg, fields)
+	record := l.renderParts(level, msg, fields)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return
+	}
+	l.writeLocked(record(time.Now()))
+}
+
+// writeLocked writes one rendered line, rotating the log file first when the
+// next record would exceed the configured size. The caller must hold l.mu.
+func (l *Logger) writeLocked(line string) {
+	if err := l.rotateLocked(int64(len(line)) + 1); err != nil {
+		// Rotation is best effort: keep logging to the current destination and
+		// report once instead of failing or retrying on every record.
+		l.maxBytes = 0
+		fmt.Fprintf(os.Stderr, "logger rotation disabled: %v\n", err)
+	}
 	fmt.Fprintln(l.out, line)
+	if l.fileActive() {
+		l.size += int64(len(line)) + 1
+	}
 }
 
-// render builds a complete log line without touching shared output state.
-func (l *Logger) render(level string, msg string, fields map[string]interface{}) string {
-	if l.jsonOutput {
-		return l.jsonLine(level, msg, fields)
-	}
-	return fmt.Sprintf(
-		l.format,
-		l.colorPrefix(level), l.paint(ansiDim, formatTime()), msg, l.formatFields(fields),
-	)
+// SetMaxBytes caps the size of the log file in bytes. When the next record
+// would exceed the cap, the file is renamed to <name>.1 and a fresh one is
+// opened, so at most one backup is kept. Values <= 0 disable rotation.
+// Standard streams are never rotated.
+func (l *Logger) SetMaxBytes(n int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.maxBytes = n
 }
 
-// jsonLine returns one JSON object as a string.
-func (l *Logger) jsonLine(level string, msg string, fields map[string]interface{}) string {
-	entry := make(map[string]interface{}, len(fields)+3)
-	for k, v := range fields {
-		entry[k] = jsonValue(v)
-	}
-	entry["time"] = time.Now().Format(time.RFC3339Nano)
-	entry["level"] = strings.ToLower(level)
-	entry["msg"] = msg
+// fileActive reports whether log output currently goes to the log file.
+func (l *Logger) fileActive() bool {
+	return l.file != nil && l.out == l.file
+}
 
-	by, err := json.Marshal(entry)
+// rotateLocked moves the current log file aside when the next record would push
+// it past maxBytes. The caller must hold l.mu.
+func (l *Logger) rotateLocked(next int64) error {
+	if l.maxBytes <= 0 || !l.fileActive() || l.size+next <= l.maxBytes {
+		return nil
+	}
+	path := l.file.Name()
+	if err := l.file.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", path, err)
+	}
+	if err := os.Rename(path, path+".1"); err != nil {
+		if reopenErr := l.reopenLocked(path); reopenErr != nil {
+			return fmt.Errorf("rename %s: %w (reopen: %v)", path, err, reopenErr)
+		}
+		return fmt.Errorf("rename %s: %w", path, err)
+	}
+	if err := l.reopenLocked(path); err != nil {
+		return fmt.Errorf("open %s: %w", path, err)
+	}
+	return nil
+}
+
+// reopenLocked opens path for appending and makes it the log destination. When
+// that fails, output falls back to stderr so records are not lost.
+func (l *Logger) reopenLocked(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
-		// Logging must not fail because one field is not JSON-encodable.
-		by, _ = json.Marshal(map[string]interface{}{
-			"time":      time.Now().Format(time.RFC3339Nano),
-			"level":     strings.ToLower(level),
-			"msg":       msg,
-			"log_error": err.Error(),
-		})
+		l.file = nil
+		l.out = os.Stderr
+		return err
 	}
-	return string(by)
+	l.file = f
+	l.out = f
+	l.size = 0
+	return nil
 }
 
-// jsonValue converts errors to strings and falls back to fmt.Sprint for values
-// that encoding/json cannot represent.
-func jsonValue(v interface{}) interface{} {
+// renderParts prepares a record without holding the lock. The returned
+// function assembles the final line from a timestamp; taking that timestamp
+// under the lock keeps the log order and the timestamps in agreement. User
+// code (String, MarshalJSON) runs here, outside the lock, so it may log again.
+func (l *Logger) renderParts(level string, msg string, fields map[string]interface{}) func(time.Time) string {
+	if l.jsonOutput {
+		entry := l.jsonEntry(level, msg, fields)
+		return func(ts time.Time) string {
+			entry["time"] = jsonValue(ts.Format(time.RFC3339Nano))
+			by, _ := json.Marshal(entry)
+			return string(by)
+		}
+	}
+	levelStr := l.colorPrefix(level)
+	msgStr := escapeText(msg)
+	fieldsStr := l.formatFields(fields)
+	return func(ts time.Time) string {
+		return fmt.Sprintf(
+			l.format,
+			levelStr, l.paint(ansiDim, formatTime(ts)), msgStr, fieldsStr,
+		)
+	}
+}
+
+// jsonEntry encodes the caller's fields and metadata except the timestamp.
+// Caller fields that collide with the reserved metadata keys are renamed with a
+// field_ prefix.
+func (l *Logger) jsonEntry(level string, msg string, fields map[string]interface{}) map[string]json.RawMessage {
+	entry := make(map[string]json.RawMessage, len(fields)+3)
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		name := k
+		switch name {
+		case "time", "level", "msg":
+			name = "field_" + name
+		}
+		for {
+			if _, exists := entry[name]; !exists {
+				break
+			}
+			name = "field_" + name
+		}
+		entry[name] = jsonValue(fields[k])
+	}
+	entry["level"] = jsonValue(strings.ToLower(level))
+	entry["msg"] = jsonValue(msg)
+	return entry
+}
+
+// jsonValue encodes one field value. Errors and durations become strings;
+// values that encoding/json cannot represent fall back to fmt.Sprint. The
+// result is embedded as json.RawMessage so the outer marshal does not invoke
+// custom marshalers a second time.
+func jsonValue(v interface{}) json.RawMessage {
 	if err, ok := v.(error); ok {
-		return err.Error()
+		v = err.Error()
 	}
-	if _, err := json.Marshal(v); err != nil {
-		return fmt.Sprint(v)
+	if d, ok := v.(time.Duration); ok {
+		v = d.String()
 	}
-	return v
+	by, err := json.Marshal(v)
+	if err != nil {
+		by, _ = json.Marshal(fmt.Sprint(v))
+	}
+	return json.RawMessage(by)
 }
 
 // shows reports whether a message of severity msg is enabled at the
-// configured level. See the package documentation for the policy.
+// configured level: severities at or above the level are written.
 func (l *Logger) shows(msg Level) bool {
-	switch l.level {
-	case TraceLevel, DebugLevel:
-		return true
-	case InfoLevel:
-		return msg == InfoLevel || msg >= ErrorLevel
-	case WarnLevel:
-		return msg >= WarnLevel
-	default:
-		return msg >= ErrorLevel
-	}
+	return msg >= l.level
 }
 
 // SetOutput redirects log output, mainly for tests. It does not close a log
@@ -304,7 +444,35 @@ func (l *Logger) shows(msg Level) bool {
 func (l *Logger) SetOutput(w io.Writer) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return
+	}
 	l.out = w
+}
+
+// ChildOutput returns the destination for output written by child processes.
+// Text logs share stdout with child output. JSON records are meant to be
+// parsed, so when they are written to a standard stream the child output is
+// moved to the other one, keeping every line of the log stream valid JSON.
+func (l *Logger) ChildOutput() io.Writer {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.jsonOutput {
+		switch l.out {
+		case os.Stdout:
+			return os.Stderr
+		case os.Stderr:
+			return os.Stdout
+		}
+	}
+	return os.Stdout
+}
+
+// Trace logs a message at trace level
+func (l *Logger) Trace(msg string, fields map[string]interface{}) {
+	if l.shows(TraceLevel) {
+		l.write("TRACE", msg, fields)
+	}
 }
 
 // Debug logs a message at debug level
@@ -335,40 +503,60 @@ func (l *Logger) Error(msg string, fields map[string]interface{}) {
 	}
 }
 
+// detachLocked marks the logger closed and returns the log file, if one was
+// opened. The caller must hold l.mu.
+func (l *Logger) detachLocked() *os.File {
+	if l.closed {
+		return nil
+	}
+	l.closed = true
+	return l.file
+}
+
+// syncClose flushes and closes the log file opened by NewLogger. It never
+// touches standard streams: fsync on a pipe, terminal or device fails with
+// EINVAL and would be reported as a bogus close error. Non-regular files
+// (FIFOs, devices) are closed without syncing. It is called without l.mu held.
+func syncClose(file *os.File) error {
+	if file == nil {
+		return nil
+	}
+	var errs []error
+	if info, err := file.Stat(); err == nil && info.Mode().IsRegular() {
+		if err := file.Sync(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := file.Close(); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
 // Close closes the file handle if a log file was opened.
 // This should be called before program exit to ensure proper cleanup.
 func (l *Logger) Close() error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if l.closed {
-		return nil // already closed
-	}
-	l.closed = true
-
-	if l.file != nil {
-		l.file.Sync() // flush to disk
-		return l.file.Close()
-	}
-	return nil
+	file := l.detachLocked()
+	l.mu.Unlock()
+	return syncClose(file)
 }
 
 // Fatal logs a message at fatal level, flushes, and exits.
 func (l *Logger) Fatal(msg string, fields map[string]interface{}) {
 	if l.shows(FatalLevel) {
-		line := l.render("FATAL", msg, fields)
+		record := l.renderParts("FATAL", msg, fields)
 
 		l.mu.Lock()
-		fmt.Fprintln(l.out, line)
-		// Flush output before exit
-		if f, ok := l.out.(interface{ Sync() error }); ok {
-			f.Sync()
+		if !l.closed {
+			l.writeLocked(record(time.Now()))
 		}
-		// Close file handle if present
-		if l.file != nil {
-			l.file.Close()
-		}
+		file := l.detachLocked()
 		l.mu.Unlock()
+
+		if err := syncClose(file); err != nil {
+			fmt.Fprintf(os.Stderr, "logger close failed: %v\n", err)
+		}
 		os.Exit(1)
 	}
 }

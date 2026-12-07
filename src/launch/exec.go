@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"time"
 )
@@ -43,8 +42,9 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, cmdArr[0], cmdArr[1:]...)
-	// mw := io.MultiWriter(&stdBuffer)
-	mw := io.MultiWriter(os.Stdout, &stdBuffer)
+	// Child output must not share a stream with the log records: raw lines
+	// would break a JSON log. The logger picks a safe destination.
+	mw := io.MultiWriter(la.Lg.ChildOutput(), &stdBuffer)
 
 	cmd.Stdout = mw
 	cmd.Stderr = mw
