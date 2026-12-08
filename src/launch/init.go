@@ -1,19 +1,32 @@
 package launch
 
 import (
+	"context"
+	"time"
+
 	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
 	"astrolaunch/src/logger"
-	"time"
 )
 
 type Launch struct {
-	Conf      conf.Conf
-	Calc      calc.Calc
-	Lg        *logger.Logger
+	Conf conf.Conf
+	Calc calc.Calc
+	Lg   *logger.Logger
+	// Ctx stops running commands and the wait loop when it is done. A nil Ctx
+	// means context.Background(), so callers without a context need no setup.
+	Ctx       context.Context
 	Timeout   time.Duration
 	MaxWait   time.Duration
 	CalcReady bool // refresh Calc with current time before use
+}
+
+// context returns the context commands and waits run under.
+func (la Launch) context() context.Context {
+	if la.Ctx != nil {
+		return la.Ctx
+	}
+	return context.Background()
 }
 
 const defaultMaxWait = 6 * time.Hour

@@ -21,6 +21,16 @@ func (la Launch) WaitAndRun() int {
 
 func (la Launch) Run() (programExitCode int) {
 	for _, op := range la.Conf.Content.Operations {
+		if err := la.context().Err(); err != nil {
+			la.Lg.Warn(
+				"run interrupted",
+				map[string]any{"error": err, "operation_name": op.Name},
+			)
+			if programExitCode == 0 {
+				programExitCode = 1
+			}
+			break
+		}
 		la.refreshCalc()
 
 		preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)

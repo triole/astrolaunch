@@ -62,7 +62,7 @@ If astrolaunch starts two minutes before `sun.dusk`, a command for `sun.dusk` ru
 
 Commands are given with `--cmd`. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
-`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. Each child command is limited by `--exec-timeout` (default `120s`).
+`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. Each child command is limited by `--exec-timeout` (default `120s`); a command that exceeds it is terminated together with the processes it started. Astrolaunch does the same when it receives `SIGINT` or `SIGTERM`, and stops waiting.
 
 ### Location
 

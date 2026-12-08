@@ -1,20 +1,23 @@
 package main
 
 import (
-	"astrolaunch/src/calc"
-	"astrolaunch/src/conf"
-	"astrolaunch/src/geo"
-	"astrolaunch/src/launch"
-	"astrolaunch/src/logger"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"astrolaunch/src/calc"
+	"astrolaunch/src/conf"
+	"astrolaunch/src/geo"
+	"astrolaunch/src/launch"
+	"astrolaunch/src/logger"
 
 	str2duration "github.com/xhit/go-str2duration/v2"
 )
@@ -157,6 +160,17 @@ func main() {
 
 	var programExitCode int
 	la := launch.Init(cnf, clc, lg)
+	if cli.Action == "exec" {
+		// Interrupting astrolaunch stops the running command and the processes
+		// it started. Restoring the default handling after the first signal lets
+		// a second one terminate astrolaunch immediately.
+		ctx, stop := signal.NotifyContext(context.Background(), interruptSignals()...)
+		go func() {
+			<-ctx.Done()
+			stop()
+		}()
+		la.Ctx = ctx
+	}
 	if execTimeout > 0 {
 		la.Timeout = execTimeout
 	}

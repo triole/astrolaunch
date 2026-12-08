@@ -20,6 +20,7 @@ func (la Launch) runTicker(op conf.Operation) int {
 
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	ctx := la.context()
 
 	var timeout <-chan time.Time
 	if la.MaxWait > 0 {
@@ -69,6 +70,12 @@ func (la Launch) runTicker(op conf.Operation) int {
 			la.Lg.Error(
 				"wait timed out",
 				map[string]any{"max_wait": la.MaxWait, "operation_name": op.Name},
+			)
+			return 1
+		case <-ctx.Done():
+			la.Lg.Warn(
+				"wait interrupted",
+				map[string]any{"error": ctx.Err(), "operation_name": op.Name},
 			)
 			return 1
 		case <-ticker.C:
