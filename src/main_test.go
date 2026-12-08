@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,5 +165,20 @@ operations:
 	}
 	if strings.Contains(text, "done") {
 		t.Fatalf("list emitted a done log record:\n%s", out)
+	}
+}
+
+func TestGetUserdataMapFallsBackOnLookupFailure(t *testing.T) {
+	old := currentUser
+	currentUser = func() (*user.User, error) { return nil, errors.New("no user") }
+	t.Cleanup(func() { currentUser = old })
+	t.Setenv("HOME", "/tmp/test-home")
+
+	m := getUserdataMap()
+	if m["home"] != "/tmp/test-home/" {
+		t.Fatalf("home = %q, want environment fallback", m["home"])
+	}
+	if _, ok := m["user_id"]; ok {
+		t.Fatal("fallback unexpectedly contains a user id")
 	}
 }

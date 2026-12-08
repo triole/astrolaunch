@@ -85,16 +85,27 @@ func printBuildTags(buildtags string) {
 	fmt.Printf("%s\n", s)
 }
 
+var currentUser = user.Current
+
 func getUserdataMap() map[string]string {
-	user, err := user.Current()
-	if err != nil {
-		panic(err)
-	}
 	m := make(map[string]string)
-	m["user_id"] = user.Uid
-	m["group_id"] = user.Gid
-	m["username"] = user.Username
-	m["name"] = user.Name
-	m["home"] = user.HomeDir + "/"
+	if home := os.Getenv("HOME"); home != "" {
+		m["home"] = home + "/"
+	}
+	current, err := currentUser()
+	if err != nil || current == nil {
+		return m
+	}
+	home := current.HomeDir
+	if home == "" {
+		home = os.Getenv("HOME")
+	}
+	if home != "" {
+		m["home"] = home + "/"
+	}
+	m["user_id"] = current.Uid
+	m["group_id"] = current.Gid
+	m["username"] = current.Username
+	m["name"] = current.Name
 	return m
 }

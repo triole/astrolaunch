@@ -46,17 +46,28 @@ func (conf Conf) templateFile(str string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+var currentUser = user.Current
+
 func (conf Conf) getUserdataMap() map[string]string {
-	user, err := user.Current()
-	if err != nil {
-		panic(err)
-	}
 	m := make(map[string]string)
-	m["home"] = user.HomeDir + "/"
-	m["uid"] = user.Uid
-	m["gid"] = user.Gid
-	m["username"] = user.Username
-	m["name"] = user.Name
+	if home := os.Getenv("HOME"); home != "" {
+		m["home"] = home + "/"
+	}
+	current, err := currentUser()
+	if err != nil || current == nil {
+		return m
+	}
+	home := current.HomeDir
+	if home == "" {
+		home = os.Getenv("HOME")
+	}
+	if home != "" {
+		m["home"] = home + "/"
+	}
+	m["uid"] = current.Uid
+	m["gid"] = current.Gid
+	m["username"] = current.Username
+	m["name"] = current.Name
 	return m
 }
 
