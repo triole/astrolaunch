@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -285,11 +284,8 @@ func parseLocation(value string) (lat, lon float64, err error) {
 	if err != nil {
 		return 0, 0, fmt.Errorf("invalid longitude %q: %w", parts[1], err)
 	}
-	if math.IsNaN(lat) || lat < -90 || lat > 90 {
-		return 0, 0, fmt.Errorf("latitude %v out of range [-90, 90]", lat)
-	}
-	if math.IsNaN(lon) || lon < -180 || lon > 180 {
-		return 0, 0, fmt.Errorf("longitude %v out of range [-180, 180]", lon)
+	if err := conf.ValidateLocation(lat, lon); err != nil {
+		return 0, 0, err
 	}
 	return lat, lon, nil
 }

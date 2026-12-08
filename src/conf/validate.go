@@ -3,10 +3,23 @@ package conf
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"astrolaunch/src/calc"
 	str2duration "github.com/xhit/go-str2duration/v2"
 )
+
+// ValidateLocation checks coordinates. Both zero values mean that no location
+// is configured and are accepted.
+func ValidateLocation(lat, lon float64) error {
+	if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
+		return fmt.Errorf("latitude %v out of range [-90, 90]", lat)
+	}
+	if math.IsNaN(lon) || math.IsInf(lon, 0) || lon < -180 || lon > 180 {
+		return fmt.Errorf("longitude %v out of range [-180, 180]", lon)
+	}
+	return nil
+}
 
 // ValidateRange checks a pre/post range value.
 func ValidateRange(label, value string) error {

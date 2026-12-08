@@ -122,3 +122,10 @@ func TestOpsFilterRegexp(t *testing.T) {
 		t.Fatal("opsFilterRegexp(\"[\") succeeded, want error")
 	}
 }
+
+func TestDecodeYAMLRejectsUnknownFields(t *testing.T) {
+	var c ConfContent
+	if err := decodeYAML([]byte("bogus: true\n"), &c); err == nil {
+		t.Fatal("decodeYAML accepted an unknown field")
+	}
+}

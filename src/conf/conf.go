@@ -1,7 +1,9 @@
 package conf
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"regexp"
 	"time"
@@ -24,13 +26,36 @@ func (conf *Conf) ReadConf() {
 			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
-	err = yaml.Unmarshal(by, &conf.Content)
+	err = decodeYAML(by, &conf.Content)
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not unmarshal config",
 			map[string]any{"path": conf.FileName, "error": err},
 		)
 	}
+	if err := ValidateLocation(conf.Content.Location.Lat, conf.Content.Location.Lon); err != nil {
+		conf.Lg.Fatal(
+			"invalid location",
+			map[string]any{
+				"path":  conf.FileName,
+				"lat":   conf.Content.Location.Lat,
+				"lon":   conf.Content.Location.Lon,
+				"error": err,
+			},
+		)
+	}
+}
+
+// decodeYAML rejects unknown fields so config typos are reported instead of
+// being silently ignored. An empty document is accepted.
+func decodeYAML(by []byte, out any) error {
+	decoder := yaml.NewDecoder(bytes.NewReader(by))
+	decoder.KnownFields(true)
+	err := decoder.Decode(out)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }
 
 func (conf *Conf) ReadOps() {
@@ -115,7 +140,7 @@ func (conf Conf) readOp(fn string) (op Operation) {
 			map[string]any{"path": fn, "error": err},
 		)
 	}
-	err = yaml.Unmarshal(by, &op)
+	err = decodeYAML(by, &op)
 	if err != nil {
 		conf.Lg.Fatal(
 			"can not unmarshal config",
