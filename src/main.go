@@ -27,6 +27,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "can not initialize logger: %v\n", lgErr)
 		os.Exit(1)
 	}
+	routeDataLogs(lg)
 	execTimeout, timeoutErr := time.ParseDuration(cli.ExecTimeout)
 	if timeoutErr == nil && execTimeout <= 0 {
 		timeoutErr = errors.New("exec timeout must be greater than zero")
@@ -231,6 +232,18 @@ func escapeCloseMessage(s string) string {
 func pprint(i any) {
 	s, _ := json.MarshalIndent(i, "", "  ")
 	fmt.Println(string(s))
+}
+
+// routeDataLogs keeps stdout for command output when calc or list is writing
+// machine-readable data. A non-stdout log destination is still honored.
+func routeDataLogs(lg *logger.Logger) {
+	if cli.Action != "calc" && cli.Action != "list" {
+		return
+	}
+	switch cli.LogFile {
+	case "", "-", "stdout", "/dev/stdout":
+		lg.SetOutput(os.Stderr)
+	}
 }
 
 func printEventKeys(prefix string, events map[string]time.Time) {

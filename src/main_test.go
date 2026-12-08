@@ -2,6 +2,7 @@ package main
 
 import (
 	"astrolaunch/src/logger"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -127,10 +128,7 @@ func TestListDoesNotExecuteInlineOperations(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "ran")
 	confPath := filepath.Join(dir, "conf.yaml")
-	conf := fmt.Sprintf(`location:
-  lat: 51.5
-  lon: -0.1
-operations:
+	conf := fmt.Sprintf(`operations:
   - name: inline
     at: sun.solar_noon
     range:
@@ -148,9 +146,11 @@ operations:
 		"ASTROLAUNCH_LIST_HELPER=1",
 		"ASTROLAUNCH_LIST_CONF="+confPath,
 	)
-	out, err := cmd.CombinedOutput()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("list helper failed: %v\n%s", err, out)
+		t.Fatalf("list helper failed: %v\n%s", err, stderr.String())
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatalf("list executed an inline operation:\n%s", out)
@@ -163,8 +163,45 @@ operations:
 			t.Fatalf("list output missing %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(text, "done") {
-		t.Fatalf("list emitted a done log record:\n%s", out)
+	if strings.Contains(text, "INFO") || strings.Contains(text, "done") {
+		t.Fatalf("list wrote log records to stdout:\n%s", out)
+	}
+	if !strings.Contains(stderr.String(), "no location configured") {
+		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
+	}
+}
+
+func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
+	if os.Getenv("ASTROLAUNCH_CALC_HELPER") == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-c", os.Getenv("ASTROLAUNCH_CALC_CONF"),
+			"-d", "20241112",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	dir := t.TempDir()
+	confPath := filepath.Join(dir, "conf.yaml")
+	if err := os.WriteFile(confPath, []byte("operations_dir: \"\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcStdoutIsJSONWithoutLocation$")
+	cmd.Env = append(os.Environ(),
+		"ASTROLAUNCH_CALC_HELPER=1",
+		"ASTROLAUNCH_CALC_CONF="+confPath,
+	)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+	if !json.Valid(out) {
+		t.Fatalf("calc stdout is not valid JSON:\n%s", out)
+	}
+	if !strings.Contains(stderr.String(), "no location configured") {
+		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
 	}
 }
 
