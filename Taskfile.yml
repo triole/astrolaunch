@@ -3,19 +3,19 @@ version: '3'
 
 vars:
   SOURCE_FOLDER: src
-  APP_NAME: astrolaunch
-  GO_VERSION:
-    sh: go env GOVERSION | sed 's/^go//'
-  TARGETS: >-
-    linux/amd64 linux/arm64 linux/arm darwin/amd64 darwin/arm64
-    windows/amd64 windows/arm64 freebsd/amd64
 
 tasks:
   default:
-    desc: run tests and build
     cmds:
       - task: test
       - task: build
+
+  mod:
+    desc: update go modules, add submodules to go root
+    cmds:
+      - cmd: |
+          export SOURCE_FOLDER={{.SOURCE_FOLDER}}
+          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_add_sub_packages.sh | bash
 
   up:
     desc: upgrade go dependencies
@@ -24,35 +24,20 @@ tasks:
       - cmd: go get -u ./...
       - cmd: go mod tidy
 
+  build:
+    desc: build binary using remote ghwfe script, requires curl
+    cmds:
+      - cmd: |
+          export SOURCE_FOLDER={{.SOURCE_FOLDER}}
+          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_build.sh | bash
+
   test:
     desc: run go tests
     cmds:
       - cmd: go test ./... -v -coverpkg=./... -race -bench=.
 
-  build:
-    desc: build release binaries into build/
-    cmds:
-      - for:
-          var: TARGETS
-        cmd: |
-          set -eu
-          target="{{.ITEM}}"
-          os="${target%%/*}"
-          arch="${target#*/}"
-          name="{{.APP_NAME}}"
-          if [ "$os" = "windows" ]; then
-            name="${name}.exe"
-          fi
-          tags="{_subversion: ${SUBVERSION:-dev}, author: ${AUTHOR:-unknown}, build date: $(date -u +%Y-%m-%dT%H:%M:%SZ), git hash: $(git rev-parse --short HEAD 2>/dev/null || echo unknown), repo url: https://github.com/triole/astrolaunch.git, go version: $(go env GOVERSION)}"
-          mkdir -p "build/${os}_${arch}"
-          GOOS="$os" GOARCH="$arch" go build -trimpath \
-            -ldflags "-s -w -X 'main.BUILDTAGS=${tags}'" \
-            -o "build/${os}_${arch}/${name}" "./{{.SOURCE_FOLDER}}"
-
   deploy:
-    desc: build and copy the binaries to DEPLOY_DIR
-    requires:
-      vars: [DEPLOY_DIR]
+    desc: build and copy to my personal arch mybins folder
     cmds:
       - task: build
-      - cmd: cp -rpf build/* "${DEPLOY_DIR}"
+      - cmd: cp -rpf build/* ${HOME}/tools/arch/mybins/
