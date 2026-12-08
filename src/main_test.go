@@ -175,7 +175,7 @@ func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_CALC_HELPER") == "1" {
 		os.Args = []string{
 			"astrolaunch", "calc", "-c", os.Getenv("ASTROLAUNCH_CALC_CONF"),
-			"-d", "20241112",
+			"-t", "nope", "-d", "20241112",
 		}
 		main()
 		os.Exit(0)

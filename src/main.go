@@ -27,15 +27,19 @@ func main() {
 		os.Exit(1)
 	}
 	routeDataLogs(lg)
-	execTimeout, timeoutErr := time.ParseDuration(cli.ExecTimeout)
-	if timeoutErr == nil && execTimeout <= 0 {
-		timeoutErr = errors.New("exec timeout must be greater than zero")
-	}
-	if timeoutErr != nil {
-		lg.Fatal(
-			"invalid exec timeout, use a duration like 30s or 2m",
-			map[string]any{"error": timeoutErr, "value": cli.ExecTimeout},
-		)
+	execTimeout := 120 * time.Second
+	if cli.Action == "exec" || cli.Action == "ops" {
+		parsed, err := time.ParseDuration(cli.ExecTimeout)
+		if err != nil || parsed <= 0 {
+			if err == nil {
+				err = errors.New("exec timeout must be greater than zero")
+			}
+			lg.Fatal(
+				"invalid exec timeout, use a duration like 30s or 2m",
+				map[string]any{"error": err, "value": cli.ExecTimeout},
+			)
+		}
+		execTimeout = parsed
 	}
 	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
 	cnf.OpsFilter = cli.Ops.Filter
@@ -165,7 +169,7 @@ func main() {
 		}
 		la.MaxWait = maxWait
 	}
-	if cli.Exec.Wait {
+	if cli.Action == "exec" && cli.Exec.Wait {
 		programExitCode = la.WaitAndRun()
 	} else {
 		programExitCode = la.Run()
