@@ -5,12 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -116,46 +113,20 @@ func TestReportCloseTextEscapesNewlines(t *testing.T) {
 	}
 }
 
-func TestListDoesNotExecuteInlineOperations(t *testing.T) {
+func TestListStdoutHasOnlyKeys(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_LIST_HELPER") == "1" {
-		os.Args = []string{
-			"astrolaunch", "list", "-c", os.Getenv("ASTROLAUNCH_LIST_CONF"),
-		}
+		os.Args = []string{"astrolaunch", "list"}
 		main()
 		os.Exit(0)
 	}
 
-	dir := t.TempDir()
-	marker := filepath.Join(dir, "ran")
-	confPath := filepath.Join(dir, "conf.yaml")
-	conf := fmt.Sprintf(`operations:
-  - name: inline
-    at: sun.solar_noon
-    range:
-      pre: 48h
-      post: 48h
-    exec:
-      - ["sh", "-c", "printf x > %s"]
-`, marker)
-	if err := os.WriteFile(confPath, []byte(conf), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := exec.Command(os.Args[0], "-test.run=^TestListDoesNotExecuteInlineOperations$")
-	cmd.Env = append(os.Environ(),
-		"ASTROLAUNCH_LIST_HELPER=1",
-		"ASTROLAUNCH_LIST_CONF="+confPath,
-	)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestListStdoutHasOnlyKeys$")
+	cmd.Env = append(os.Environ(), "ASTROLAUNCH_LIST_HELPER=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("list helper failed: %v\n%s", err, stderr.String())
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatalf("list executed an inline operation:\n%s", out)
-	} else if !os.IsNotExist(err) {
-		t.Fatalf("stat marker: %v", err)
 	}
 	text := string(out)
 	for _, want := range []string{"sun.solar_noon", "moon.rise"} {
@@ -166,31 +137,20 @@ func TestListDoesNotExecuteInlineOperations(t *testing.T) {
 	if strings.Contains(text, "INFO") || strings.Contains(text, "done") {
 		t.Fatalf("list wrote log records to stdout:\n%s", out)
 	}
-	if !strings.Contains(stderr.String(), "no location configured") {
+	if !strings.Contains(stderr.String(), "no location given") {
 		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
 	}
 }
 
 func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_CALC_HELPER") == "1" {
-		os.Args = []string{
-			"astrolaunch", "calc", "-c", os.Getenv("ASTROLAUNCH_CALC_CONF"),
-			"-t", "nope", "-d", "20241112",
-		}
+		os.Args = []string{"astrolaunch", "calc", "-t", "nope", "-d", "20241112"}
 		main()
 		os.Exit(0)
 	}
 
-	dir := t.TempDir()
-	confPath := filepath.Join(dir, "conf.yaml")
-	if err := os.WriteFile(confPath, []byte("operations_dir: \"\"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcStdoutIsJSONWithoutLocation$")
-	cmd.Env = append(os.Environ(),
-		"ASTROLAUNCH_CALC_HELPER=1",
-		"ASTROLAUNCH_CALC_CONF="+confPath,
-	)
+	cmd.Env = append(os.Environ(), "ASTROLAUNCH_CALC_HELPER=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -200,23 +160,8 @@ func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	if !json.Valid(out) {
 		t.Fatalf("calc stdout is not valid JSON:\n%s", out)
 	}
-	if !strings.Contains(stderr.String(), "no location configured") {
+	if !strings.Contains(stderr.String(), "no location given") {
 		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
-	}
-}
-
-func TestGetUserdataMapFallsBackOnLookupFailure(t *testing.T) {
-	old := currentUser
-	currentUser = func() (*user.User, error) { return nil, errors.New("no user") }
-	t.Cleanup(func() { currentUser = old })
-	t.Setenv("HOME", "/tmp/test-home")
-
-	m := getUserdataMap()
-	if m["home"] != "/tmp/test-home/" {
-		t.Fatalf("home = %q, want environment fallback", m["home"])
-	}
-	if _, ok := m["user_id"]; ok {
-		t.Fatal("fallback unexpectedly contains a user id")
 	}
 }
 
@@ -240,23 +185,14 @@ func TestPprintReturnsMarshalErrors(t *testing.T) {
 func TestCalcExplicitStdoutLog(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_CALC_EXPLICIT_HELPER") == "1" {
 		os.Args = []string{
-			"astrolaunch", "calc", "-c", os.Getenv("ASTROLAUNCH_CALC_EXPLICIT_CONF"),
-			"--log-file=/dev/stdout", "-d", "20241112",
+			"astrolaunch", "calc", "--log-file=/dev/stdout", "-d", "20241112",
 		}
 		main()
 		os.Exit(0)
 	}
 
-	dir := t.TempDir()
-	confPath := filepath.Join(dir, "conf.yaml")
-	if err := os.WriteFile(confPath, []byte("operations_dir: \"\"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcExplicitStdoutLog$")
-	cmd.Env = append(os.Environ(),
-		"ASTROLAUNCH_CALC_EXPLICIT_HELPER=1",
-		"ASTROLAUNCH_CALC_EXPLICIT_CONF="+confPath,
-	)
+	cmd.Env = append(os.Environ(), "ASTROLAUNCH_CALC_EXPLICIT_HELPER=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -264,7 +200,7 @@ func TestCalcExplicitStdoutLog(t *testing.T) {
 		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
 	}
 	text := string(out)
-	if !strings.Contains(text, "no location configured") {
+	if !strings.Contains(text, "no location given") {
 		t.Fatalf("explicit stdout log missing:\n%s", out)
 	}
 	if !strings.Contains(text, `"time"`) {

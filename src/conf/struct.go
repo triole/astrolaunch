@@ -6,12 +6,10 @@ import (
 )
 
 type Conf struct {
-	Now       Now
-	FileName  string
-	OpsFilter string
-	Content   ConfContent
-	Lg        *logger.Logger
-	DryRun    bool
+	Now     Now
+	Content ConfContent
+	Lg      *logger.Logger
+	DryRun  bool
 }
 
 type Now struct {
@@ -20,21 +18,20 @@ type Now struct {
 }
 
 type ConfContent struct {
-	OpsDir       string   `yaml:"operations_dir"`
-	Location     Location `yaml:"location"`
-	DefaultRange Range    `yaml:"default_range"`
-	OpsList      []string
-	Operations   []Operation
+	Location   Location
+	Operations []Operation
 }
+
 type Operation struct {
-	Name   string `yaml:"name"`
-	At     string `yaml:"at"`
+	Name   string
+	At     string
 	AtTime time.Time
-	// Events holds additional selectors for operations created from the exec
-	// command. Config operations use At instead.
-	Events []string   `yaml:"-"`
-	Range  Range      `yaml:"range"`
-	Exec   [][]string `yaml:"exec"`
+	// Events holds the selectors for an operation. Exec operations use several
+	// events; At remains available for callers that construct a single-event
+	// operation directly.
+	Events []string
+	Range  Range
+	Exec   [][]string
 }
 
 // Selectors returns the astro events the operation triggers on.
@@ -49,8 +46,8 @@ func (op Operation) Selectors() []string {
 }
 
 type Range struct {
-	Pre  string `yaml:"pre"`
-	Post string `yaml:"post"`
+	Pre  string
+	Post string
 }
 
 type Location struct {

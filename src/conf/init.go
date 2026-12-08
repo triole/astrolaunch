@@ -2,21 +2,20 @@ package conf
 
 import (
 	"astrolaunch/src/logger"
-	"path/filepath"
 	"time"
 )
 
-func Init(confFile string, dryrun bool, lg *logger.Logger) (conf Conf) {
+// Init creates the in-memory configuration. Astrolaunch no longer reads
+// configuration files.
+func Init(dryrun bool, lg *logger.Logger) (conf Conf) {
 	conf.SetNow(time.Now())
-	confFile, err := filepath.Abs(confFile)
-	if err != nil {
-		lg.Fatal(
-			"unable to determine absolute path",
-			map[string]any{"path": confFile, "error": err},
-		)
-	}
-	conf.FileName = confFile
 	conf.Lg = lg
 	conf.DryRun = dryrun
 	return
+}
+
+// SetNow updates the current time in both UTC and local form.
+func (conf *Conf) SetNow(tim time.Time) {
+	conf.Now.Local = tim
+	conf.Now.UTC = tim.UTC()
 }

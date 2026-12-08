@@ -27,8 +27,8 @@ func main() {
 		os.Exit(1)
 	}
 	routeDataLogs(lg)
-	execTimeout := 120 * time.Second
-	if cli.Action == "exec" || cli.Action == "ops" {
+	var execTimeout time.Duration
+	if cli.Action == "exec" {
 		parsed, err := time.ParseDuration(cli.ExecTimeout)
 		if err != nil || parsed <= 0 {
 			if err == nil {
@@ -41,25 +41,31 @@ func main() {
 		}
 		execTimeout = parsed
 	}
-	cnf := conf.Init(cli.Conf, cli.DryRun, lg)
-	cnf.OpsFilter = cli.Ops.Filter
-	if cli.Action != "exec" || cli.Exec.Location == "" {
-		cnf.ReadConf()
+	cnf := conf.Init(cli.DryRun, lg)
+
+	location := ""
+	switch cli.Action {
+	case "calc":
+		location = cli.Calc.Location
+	case "exec":
+		location = cli.Exec.Location
+	case "list":
+		location = cli.List.Location
 	}
 	locationSet := false
-	if cli.Action == "exec" && cli.Exec.Location != "" {
-		lat, lon, locErr := parseLocation(cli.Exec.Location)
+	if location != "" {
+		lat, lon, locErr := parseLocation(location)
 		if locErr != nil {
 			lg.Fatal(
 				"invalid location, use lat:lon",
-				map[string]any{"error": locErr, "value": cli.Exec.Location},
+				map[string]any{"error": locErr, "value": location},
 			)
 		}
 		cnf.Content.Location.Lat = lat
 		cnf.Content.Location.Lon = lon
 		locationSet = true
 	}
-	if !locationSet && cnf.Content.Location.Lat == 0 && cnf.Content.Location.Lon == 0 {
+	if !locationSet {
 		lat, lon, source, tzErr := geo.FromTimezone()
 		if tzErr != nil {
 			lg.Warn(
@@ -70,7 +76,7 @@ func main() {
 		cnf.Content.Location.Lat = lat
 		cnf.Content.Location.Lon = lon
 		lg.Info(
-			"no location configured, using system timezone",
+			"no location given, using system timezone",
 			map[string]any{"lat": lat, "lon": lon, "source": source},
 		)
 	}
@@ -147,22 +153,13 @@ func main() {
 		printEventKeys("moon", clc.Moon)
 		closeLogger(lg)
 		os.Exit(0)
-	case "ops":
-		cnf.ReadOps()
-		lg.Info(
-			"run "+appName, map[string]any{
-				"config": cnf.FileName, "log_level": cli.LogLevel,
-			},
-		)
-		if lg.Enabled(logger.DebugLevel) {
-			lg.Debug("full config", map[string]any{"config": fmt.Sprintf("%+v", cnf)})
-			lg.Debug("astro calculations", map[string]any{"calc": fmt.Sprintf("%+v", clc)})
-		}
 	}
 
 	var programExitCode int
 	la := launch.Init(cnf, clc, lg)
-	la.Timeout = execTimeout
+	if execTimeout > 0 {
+		la.Timeout = execTimeout
+	}
 	if cli.Action == "exec" {
 		maxWait, maxErr := parseMaxWait(cli.Exec.Max)
 		if maxErr != nil {

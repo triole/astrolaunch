@@ -1,9 +1,0 @@
----
-name: test
-at: sun.dawn
-range:
-  pre: 2m
-  post: 4h
-exec:
-  - ["date"]
-  - ["echo", "this is dawn"]

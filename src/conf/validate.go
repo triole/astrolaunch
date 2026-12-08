@@ -1,12 +1,10 @@
 package conf
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"time"
 
-	"astrolaunch/src/calc"
 	str2duration "github.com/xhit/go-str2duration/v2"
 )
 
@@ -38,34 +36,4 @@ func ParseRange(label, value string) (time.Duration, error) {
 func ValidateRange(label, value string) error {
 	_, err := ParseRange(label, value)
 	return err
-}
-
-func validateOperationValues(op Operation) error {
-	selectors := op.Selectors()
-	if len(selectors) == 0 {
-		return errors.New("operation defines no at event")
-	}
-	for _, selector := range selectors {
-		if _, _, err := calc.ParseSelector(selector); err != nil {
-			return fmt.Errorf("invalid at selector %q: %w", selector, err)
-		}
-	}
-	if len(op.Exec) == 0 {
-		return errors.New("operation defines no exec commands")
-	}
-	for idx, cmd := range op.Exec {
-		if len(cmd) == 0 {
-			return fmt.Errorf("operation defines an empty exec command at index %d", idx)
-		}
-		if cmd[0] == "" {
-			return fmt.Errorf("operation defines an empty executable at index %d", idx)
-		}
-	}
-	if err := ValidateRange("pre", op.Range.Pre); err != nil {
-		return err
-	}
-	if err := ValidateRange("post", op.Range.Post); err != nil {
-		return err
-	}
-	return nil
 }

@@ -2,11 +2,11 @@
 
 ## Synopsis
 
-Astrolaunch runs commands based on the position of the sun (and moon). It compares the current time with the astro events calculated for the configured location. When the current time falls within an event's configured range, the operation's commands are executed.
+Astrolaunch runs commands based on the position of the sun (and moon). It compares the current time with the astro events calculated for a location supplied on the command line. When the current time falls within an event window, the command is executed.
 
 The astro data currently available is listed below.
 
-```go mdox-exec="r calc -d 20240601"
+```go mdox-exec="r calc -l 52.5200066:13.404954 -d 20240601"
 {
   "time": {
     "time": "2024-06-01T00:00:00Z"
@@ -44,94 +44,48 @@ The astro data currently available is listed below.
 
 ## How to
 
-Besides your `location`, the operations to run are configured in a configuration file. An operation has four attributes.
+Astrolaunch does not use configuration files. Everything a run needs is supplied on the command line. A location is set with `-l lat:lon`; when it is omitted, astrolaunch derives a location from the system timezone using the system zone tables, falling back to the current UTC offset.
 
-| entry | explanation                                                     |
-|-------|-----------------------------------------------------------------|
-| name  | operation name used in the logs                                 |
-| at    | astro event that triggers the operation                         |
-| range | window around the event: the `pre` and `post` durations         |
-| exec  | list of commands to execute                                     |
+### Events
 
-In the configuration file, `exec` and `at` are required. An operation whose `at` selector is invalid, or whose event is unavailable for the current date and location, does not run and makes the invocation exit nonzero. Invalid `pre`/`post` duration strings are also configuration errors and exit nonzero. If `pre` or `post` is omitted for an operation, the corresponding value from `default_range` is used.
-
-### At
-
-`at` is a selector into the astro data above; the source must be `sun` or `moon`. Run `astrolaunch list` to print the available event keys. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.nadir`, `moon.rise`, `moon.set`.
+An event selector points into the astro data above; the source must be `sun` or `moon`. Run `astrolaunch list` to print the available event keys. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.nadir`, `moon.rise`, `moon.set`.
 
 ### Range
 
-`range` has two durations: `pre` is how long before the event an operation may run, `post` is how long after it may still run. If astrolaunch starts two minutes before `sun.dusk`, an operation at `sun.dusk` runs only when `pre` is at least two minutes. With `post` set, the operation also runs during that time after the event. Values are duration strings such as `1h`, `30m`, or `120s`.
+`-p/--pre` is how long before the event a command may run, and `-q/--post` is how long after it may still run. Values are duration strings such as `1h`, `30m`, or `120s`. Defaults are `2m` and `5m`.
 
-For `exec`, `-p/--pre` and `-q/--post` set the window (defaults: `2m` and `5m`) and `-w/--wait` waits until the event window is reached instead of exiting immediately. Repeat `-e/--event` to give several events; the command runs once when any of those event windows matches.
+If astrolaunch starts two minutes before `sun.dusk`, a command for `sun.dusk` runs only when `pre` is at least two minutes. With `post` set, it also runs during that time after the event.
 
-## Configurations
+### Exec
 
-## Main config
+`exec` takes one or more events with `-e/--event`. Repeat the flag for multiple events. The command runs once when any of the event windows matches. If an event has no time for the current date and location, it is ignored when another selector resolves. If none resolve, `exec` exits nonzero without `-w`; with `-w` it waits until one becomes available or `--max` expires.
 
-```go mdox-exec="tail -n+2 example/conf.yaml"
-operations_dir: "{{.SELFDIR}}/operations"
+Commands are given with `--cmd`. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
-location:
-  lat: 51.50808063275697
-  lon: -0.12806528535354245
+`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. Each child command is limited by `--exec-timeout` (default `120s`).
 
-default_range:
-  pre: 2m
-  post: 10m
-```
+### Location
 
-`operations_dir` is the directory scanned for operation files. It may be omitted when operations are defined inline in the main config. Config files are expanded as Go templates first; `{{.SELFDIR}}` (or `{{.CONFDIR}}`) is the directory containing the main config file. `default_range` supplies `pre` and `post` for operations that omit them.
+`-l lat:lon` supplies the location for `calc`, `exec`, and `list`. If it is omitted, the system timezone is used. Coordinates are validated before use.
 
-`location` is optional. If it is missing, or if both values are zero, astrolaunch derives a location from the system timezone using `/usr/share/zoneinfo/zone.tab`, falling back to the current UTC offset when no zone table is available.
-
-## Operations config
-
-```go mdox-exec="tail -n+2 example/operations/test1.yaml"
-name: test
-at: sun.dawn
-range:
-  pre: 2m
-  post: 4h
-exec:
-  - ["date"]
-  - ["echo", "this is dawn"]
-```
-
-`astrolaunch ops -f test` limits the run to operation files whose names match the regex filter. Each entry in `exec` is one argv list and is run without a shell. `ops` exits nonzero when no operations are loaded after applying the filter.
-
-Operations can also be defined inline in the main config under `operations:`. When `operations_dir` is empty, `ops` runs only those inline operations.
+Live calculations derive their calendar date from the configured longitude (`lon/15`); this is a solar approximation, not a civil timezone. Use `calc -d` when an exact calendar date is required.
 
 ## Usage examples
 
-```go mdox-exec="tail -n+3 example/usage.sh"
+```bash
 # calc diff and print
-astrolaunch calc -d 20241112
-astrolaunch calc -d 20241112 -r 3
+astrolaunch calc -l 52.5200066:13.404954 -d 20241112
+astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3
 
 # execute commands given as cli args; repeat --cmd for multiple operations
-astrolaunch exec -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
-astrolaunch exec --log-level debug --log-json -w --max 2h -e sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
-astrolaunch exec -e sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
-astrolaunch exec -e sun.dawn -e sun.dusk -p 1m -q 2h --cmd 'echo "dawn or dusk"'
-
-# override the config location for one run (skips config loading)
-astrolaunch exec -l 55.520006:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'date'
-
-# process config file and run operations defined in there
-astrolaunch ops -f test
+astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
+astrolaunch exec --log-level debug --log-json -w --max 2h -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
+astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
+astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -e sun.dusk -p 1m -q 2h --cmd 'echo "dawn or dusk"'
 
 # list available astro event keys
-astrolaunch list
+astrolaunch list -l 52.5200066:13.404954
 ```
-
-`-w` makes `exec` wait until the event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight; make sure `--max` covers the full wait. Without `-w`, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
-
-`exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
-
-Repeating `--cmd` creates separate operations. To run several commands inside one operation, use an operations file with an `exec` list. `exec` runs only the commands given with `--cmd`; use `ops` for configured operations. `exec` no longer accepts a positional command: `astrolaunch exec ... date` becomes `astrolaunch exec ... --cmd date`.
-
-`-l lat:lon` supplies the location and makes `exec` skip config loading, so `exec` can run without a config file. `-e/--event` is required; repeat it for multiple events. Events that have no time for the current date and location are ignored when another selector resolves. If none resolve, `exec` exits nonzero without `-w`; with `-w` it keeps waiting until one becomes available or `--max` expires.
 
 `--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 
@@ -144,26 +98,23 @@ Text colors default to `auto`: enabled only for terminals, disabled for files an
 
 ## Help
 
-```go mdox-exec="r -h"
+```text
 Usage: astrolaunch <command> [flags]
 
 launch commands at sun rise, sun dawn or other astro related times
 
 Flags:
   -h, --help                      Show context-sensitive help.
-  -c, --conf="/home/ole/.conf/astrolaunch/conf.yaml"
-                                  path to config file
       --log-file="/dev/stdout"    log file
       --log-level="info"          log level
       --log-color="auto"          when to use colors: auto, always, never
       --log-json                  enable json log, instead of text one
-  -n, --dry-run                   dry run, just print operations that would run
+  -n, --dry-run                   dry run, do not execute child commands
   -t, --exec-timeout="120s"       timeout for each executed command
 
 Commands:
   calc       print astro calculation for a certain date
   exec       execute given commands, if event trigger matches, exit if not
-  ops        load operations specified in config file and execute them or not
   list       list available astro events
   version    display version
 

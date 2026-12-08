@@ -239,7 +239,7 @@ func TestExecEventFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli = old
 			cli.Exec.Event = nil
-			parser := kong.Must(&cli, kong.Vars{"configFile": "test.yaml"})
+			parser := kong.Must(&cli)
 			_, err := parser.Parse(tc.args)
 			if tc.wantErr {
 				if err == nil {
@@ -298,7 +298,7 @@ func TestExecCmdFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli = old
 			cli.Exec.Cmd = nil
-			parser := kong.Must(&cli, kong.Vars{"configFile": "test.yaml"})
+			parser := kong.Must(&cli)
 			_, err := parser.Parse(tc.args)
 			if tc.wantErr {
 				if err == nil {
