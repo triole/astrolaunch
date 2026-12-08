@@ -20,18 +20,31 @@ const (
 // still reporting a full write to io.MultiWriter.
 type cappedBuffer struct {
 	bytes.Buffer
-	limit int
+	limit     int
+	truncated bool
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	written := len(p)
-	if remaining := b.limit - b.Buffer.Len(); remaining > 0 {
-		if len(p) > remaining {
-			p = p[:remaining]
+	remaining := b.limit - b.Buffer.Len()
+	if remaining <= 0 {
+		if len(p) > 0 {
+			b.truncated = true
 		}
-		_, _ = b.Buffer.Write(p)
+		return written, nil
 	}
+	if len(p) > remaining {
+		b.truncated = true
+		p = p[:remaining]
+	}
+	_, _ = b.Buffer.Write(p)
 	return written, nil
+}
+
+// Truncated reports whether any child output was dropped from the captured
+// buffer because it exceeded the limit.
+func (b *cappedBuffer) Truncated() bool {
+	return b.truncated
 }
 
 func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err error) {
@@ -86,16 +99,16 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 		}
 	}
 	by := stdBuffer.Bytes()
+	fields := map[string]any{
+		"cmd": cmdArr, "error": err, "output": string(by),
+	}
+	if stdBuffer.Truncated() {
+		fields["output_truncated"] = true
+	}
 	if err != nil {
-		la.Lg.Error(
-			"exec failed",
-			map[string]any{"cmd": cmdArr, "error": err, "output": string(by)},
-		)
+		la.Lg.Error("exec failed", fields)
 	} else {
-		la.Lg.Debug(
-			"exec successful",
-			map[string]any{"cmd": cmdArr, "error": err, "output": string(by)},
-		)
+		la.Lg.Debug("exec successful", fields)
 	}
 	return by, exitcode, err
 }
