@@ -1,17 +1,10 @@
 package main
 
 import (
-	"astrolaunch/src/calc"
 	"testing"
-	"time"
 )
 
 func TestValidateExecEvents(t *testing.T) {
-	clc := calc.Calc{Sun: map[string]time.Time{
-		"dawn":  time.Now(),
-		"night": {},
-	}}
-
 	tests := []struct {
 		name    string
 		events  []string
@@ -22,14 +15,14 @@ func TestValidateExecEvents(t *testing.T) {
 		{name: "unknown source", events: []string{"mars.dawn"}, wantErr: true},
 		{name: "unknown event", events: []string{"sun.nope"}, wantErr: true},
 		{name: "missing source", events: []string{"dawn"}, wantErr: true},
-		{name: "unavailable event", events: []string{"sun.night"}, wantErr: true},
-		{name: "one available", events: []string{"sun.night", "sun.dawn"}},
+		{name: "syntactically valid unavailable event", events: []string{"sun.night"}},
+		{name: "mixed", events: []string{"sun.night", "sun.dawn"}},
 		{name: "one invalid", events: []string{"sun.dawn", "mars.dawn"}, wantErr: true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateExecEvents(tc.events, clc)
+			err := validateExecEvents(tc.events)
 			if tc.wantErr && err == nil {
 				t.Fatalf("validateExecEvents(%v) succeeded, want error", tc.events)
 			}

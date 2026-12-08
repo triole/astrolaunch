@@ -107,7 +107,7 @@ func main() {
 				map[string]any{"error": errors.New("empty exec command")},
 			)
 		}
-		if err := validateExecEvents(cli.Exec.Event, clc); err != nil {
+		if err := validateExecEvents(cli.Exec.Event); err != nil {
 			lg.Fatal(
 				"invalid event",
 				map[string]any{"error": err, "value": cli.Exec.Event},
@@ -310,30 +310,17 @@ func execOperations(
 	return ops, nil
 }
 
-// validateExecEvents checks each selector and requires at least one event to be
-// available for the current date and location. Events that are unavailable
-// today are tolerated as long as another selector can be used.
-func validateExecEvents(events []string, clc calc.Calc) error {
+// validateExecEvents checks that each selector is syntactically valid. Whether
+// an event has a time for the current date is evaluated when running; with
+// --wait an unavailable event is retried until the wait limit.
+func validateExecEvents(events []string) error {
 	if len(events) == 0 {
 		return errors.New("no event given, use --event")
 	}
-	available := 0
-	var unavailable []string
 	for _, event := range events {
 		if _, _, err := calc.ParseSelector(event); err != nil {
 			return err
 		}
-		if _, err := clc.GetTime(event); err != nil {
-			unavailable = append(unavailable, event)
-			continue
-		}
-		available++
-	}
-	if available == 0 {
-		return fmt.Errorf(
-			"no event available for this date and location: %s",
-			strings.Join(unavailable, ", "),
-		)
 	}
 	return nil
 }

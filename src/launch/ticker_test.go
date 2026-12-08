@@ -68,20 +68,25 @@ func TestInitSetsDefaults(t *testing.T) {
 	}
 }
 
-func TestRunTickerFailsOnUnavailableEvent(t *testing.T) {
+func TestRunTickerWaitsOnUnavailableEvent(t *testing.T) {
 	la := Launch{
 		Calc:    calc.Calc{Sun: map[string]time.Time{"rise": {}}},
 		Lg:      testLogger(t),
-		MaxWait: time.Hour,
+		MaxWait: 50 * time.Millisecond,
 	}
 
+	start := time.Now()
 	code := la.runTicker(conf.Operation{
 		Name:  "test",
 		At:    "sun.rise",
 		Range: conf.Range{Pre: "1m", Post: "1m"},
 	})
+	elapsed := time.Since(start)
 	if code != 1 {
-		t.Fatalf("runTicker() = %d, want 1 for an unavailable event", code)
+		t.Fatalf("runTicker() = %d, want 1 after waiting for an unavailable event", code)
+	}
+	if elapsed < 40*time.Millisecond {
+		t.Fatalf("runTicker() returned after %s, want it to wait for the timeout", elapsed)
 	}
 }
 

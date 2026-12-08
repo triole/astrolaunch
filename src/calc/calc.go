@@ -10,6 +10,10 @@ import (
 // ErrInvalidSelector marks malformed or unknown astro event selectors.
 var ErrInvalidSelector = errors.New("invalid astro event selector")
 
+// ErrEventUnavailable marks a valid event that has no time for the current
+// date and location, for example an astronomical night in polar summer.
+var ErrEventUnavailable = errors.New("astro event is not available")
+
 // Keep these in sync with the keys produced by Init.
 var validSunEvents = map[string]struct{}{
 	"dawn": {}, "dusk": {}, "golden_hour": {}, "golden_hour_end": {},
@@ -80,7 +84,8 @@ func (calc Calc) GetTime(ra string) (time.Time, error) {
 	}
 	if tim.IsZero() {
 		return time.Time{}, fmt.Errorf(
-			"astro event %q is not available for this date and location", ra,
+			"astro event %q is not available for this date and location: %w",
+			ra, ErrEventUnavailable,
 		)
 	}
 	return toLocalTime(tim), nil

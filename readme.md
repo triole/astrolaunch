@@ -131,7 +131,7 @@ astrolaunch list
 
 Repeating `--cmd` creates separate operations. To run several commands inside one operation, use an operations file with an `exec` list. `exec` runs only the commands given with `--cmd`; use `ops` for configured operations. `exec` no longer accepts a positional command: `astrolaunch exec ... date` becomes `astrolaunch exec ... --cmd date`.
 
-`-l lat:lon` supplies the location and makes `exec` skip config loading, so `exec` can run without a config file. `-e/--event` is required; repeat it for multiple events. At least one of the events must be available for the current date and location. Events that are unavailable are ignored as long as another selector can match.
+`-l lat:lon` supplies the location and makes `exec` skip config loading, so `exec` can run without a config file. `-e/--event` is required; repeat it for multiple events. Events that have no time for the current date and location are ignored when another selector resolves. If none resolve, `exec` exits nonzero without `-w`; with `-w` it keeps waiting until one becomes available or `--max` expires.
 
 `--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 

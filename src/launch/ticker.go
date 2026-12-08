@@ -1,8 +1,11 @@
 package launch
 
 import (
-	"astrolaunch/src/conf"
+	"errors"
 	"time"
+
+	"astrolaunch/src/calc"
+	"astrolaunch/src/conf"
 )
 
 func (la Launch) runTicker(op conf.Operation) int {
@@ -29,22 +32,29 @@ func (la Launch) runTicker(op conf.Operation) int {
 		la.refreshCalc()
 		outcome := la.evaluateOperation(op, preRange, postRange)
 		if outcome.Err != nil {
-			la.Lg.Error(
-				"operation failed to resolve event",
+			if !errors.Is(outcome.Err, calc.ErrEventUnavailable) {
+				la.Lg.Error(
+					"operation failed to resolve event",
+					map[string]any{"error": outcome.Err, "operation_name": op.Name},
+				)
+				return 1
+			}
+			la.Lg.Debug(
+				"event unavailable, waiting",
 				map[string]any{"error": outcome.Err, "operation_name": op.Name},
 			)
-			return 1
+		} else {
+			if outcome.Matched {
+				return 0
+			}
+			la.Lg.Debug(
+				"waiting for event window",
+				map[string]any{
+					"time": la.Conf.Now.Local, "diff": outcome.Best.Diff,
+					"event": outcome.Best.Selector,
+				},
+			)
 		}
-		if outcome.Matched {
-			return 0
-		}
-		la.Lg.Debug(
-			"waiting for event window",
-			map[string]any{
-				"time": la.Conf.Now.Local, "diff": outcome.Best.Diff,
-				"event": outcome.Best.Selector,
-			},
-		)
 
 		select {
 		case <-timeout:

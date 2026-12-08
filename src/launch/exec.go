@@ -10,7 +10,29 @@ import (
 	"time"
 )
 
-const defaultExecTimeout = 120 * time.Second
+const (
+	defaultExecTimeout = 120 * time.Second
+	maxCapturedOutput  = 1 << 20 // 1 MiB retained for diagnostics
+	childWaitDelay     = 5 * time.Second
+)
+
+// cappedBuffer keeps a bounded amount of child output for log records while
+// still reporting a full write to io.MultiWriter.
+type cappedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	written := len(p)
+	if remaining := b.limit - b.Buffer.Len(); remaining > 0 {
+		if len(p) > remaining {
+			p = p[:remaining]
+		}
+		_, _ = b.Buffer.Write(p)
+	}
+	return written, nil
+}
 
 func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err error) {
 	for _, cmdArr := range cmds {
@@ -32,7 +54,7 @@ func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err erro
 func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	var err error
 	var exitcode int
-	var stdBuffer bytes.Buffer
+	stdBuffer := cappedBuffer{limit: maxCapturedOutput}
 
 	timeout := la.Timeout
 	if timeout <= 0 {
@@ -42,6 +64,9 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, cmdArr[0], cmdArr[1:]...)
+	// Bound how long Wait may keep draining pipes held open by descendants
+	// after the context is canceled.
+	cmd.WaitDelay = childWaitDelay
 	// Child output must not share a stream with the log records: raw lines
 	// would break a JSON log. The logger picks a safe destination.
 	mw := io.MultiWriter(la.Lg.ChildOutput(), &stdBuffer)
