@@ -28,6 +28,7 @@ func (la Launch) runTicker(op conf.Operation) int {
 		timeout = timer.C
 	}
 
+	unavailableLogged := false
 	for {
 		la.refreshCalc()
 		outcome := la.evaluateOperation(op, preRange, postRange)
@@ -39,11 +40,18 @@ func (la Launch) runTicker(op conf.Operation) int {
 				)
 				return 1
 			}
-			la.Lg.Debug(
-				"event unavailable, waiting",
-				map[string]any{"error": outcome.Err, "operation_name": op.Name},
-			)
+			if !unavailableLogged {
+				la.Lg.Info(
+					"event unavailable, waiting",
+					map[string]any{
+						"error": outcome.Err, "operation_name": op.Name,
+						"max_wait": la.MaxWait,
+					},
+				)
+				unavailableLogged = true
+			}
 		} else {
+			unavailableLogged = false
 			if outcome.Matched {
 				return 0
 			}
