@@ -230,3 +230,65 @@ func TestValidateCalcRange(t *testing.T) {
 		t.Fatal("validateCalcRange(-1) succeeded, want error")
 	}
 }
+
+func TestPprintReturnsMarshalErrors(t *testing.T) {
+	if err := pprint(func() {}); err == nil {
+		t.Fatal("pprint succeeded for an unmarshalable value")
+	}
+}
+
+func TestCalcExplicitStdoutLog(t *testing.T) {
+	if os.Getenv("ASTROLAUNCH_CALC_EXPLICIT_HELPER") == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-c", os.Getenv("ASTROLAUNCH_CALC_EXPLICIT_CONF"),
+			"--log-file=/dev/stdout", "-d", "20241112",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	dir := t.TempDir()
+	confPath := filepath.Join(dir, "conf.yaml")
+	if err := os.WriteFile(confPath, []byte("operations_dir: \"\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcExplicitStdoutLog$")
+	cmd.Env = append(os.Environ(),
+		"ASTROLAUNCH_CALC_EXPLICIT_HELPER=1",
+		"ASTROLAUNCH_CALC_EXPLICIT_CONF="+confPath,
+	)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+	text := string(out)
+	if !strings.Contains(text, "no location configured") {
+		t.Fatalf("explicit stdout log missing:\n%s", out)
+	}
+	if !strings.Contains(text, `"time"`) {
+		t.Fatalf("calc JSON missing from stdout:\n%s", out)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+}
+
+func TestHasLogFileFlag(t *testing.T) {
+	tests := []struct {
+		args []string
+		want bool
+	}{
+		{args: []string{"calc"}, want: false},
+		{args: []string{"calc", "--log-file", "stdout"}, want: true},
+		{args: []string{"calc", "--log-file=/dev/stdout"}, want: true},
+		{args: []string{"exec", "--cmd", "--log-file"}, want: false},
+		{args: []string{"exec", "--cmd=--log-file"}, want: false},
+	}
+	for _, tc := range tests {
+		if got := hasLogFileFlag(tc.args); got != tc.want {
+			t.Fatalf("hasLogFileFlag(%q) = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}

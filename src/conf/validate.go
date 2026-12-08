@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"astrolaunch/src/calc"
 	str2duration "github.com/xhit/go-str2duration/v2"
@@ -21,16 +22,22 @@ func ValidateLocation(lat, lon float64) error {
 	return nil
 }
 
-// ValidateRange checks a pre/post range value.
-func ValidateRange(label, value string) error {
+// ParseRange parses a pre/post range value and rejects negative durations.
+func ParseRange(label, value string) (time.Duration, error) {
 	dur, err := str2duration.ParseDuration(value)
 	if err != nil {
-		return fmt.Errorf("invalid %s range %q: %w", label, value, err)
+		return 0, fmt.Errorf("invalid %s range %q: %w", label, value, err)
 	}
 	if dur < 0 {
-		return fmt.Errorf("%s range %q must not be negative", label, value)
+		return 0, fmt.Errorf("%s range %q must not be negative", label, value)
 	}
-	return nil
+	return dur, nil
+}
+
+// ValidateRange checks a pre/post range value.
+func ValidateRange(label, value string) error {
+	_, err := ParseRange(label, value)
+	return err
 }
 
 func validateOperationValues(op Operation) error {

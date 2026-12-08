@@ -111,10 +111,14 @@ func main() {
 			}
 			res = append(res, clc)
 		}
+		var printErr error
 		if cli.Calc.Range == 0 {
-			pprint(res[0])
+			printErr = pprint(res[0])
 		} else {
-			pprint(res)
+			printErr = pprint(res)
+		}
+		if printErr != nil {
+			lg.Fatal("can not print calculation", map[string]any{"error": printErr})
 		}
 		closeLogger(lg)
 		os.Exit(0)
@@ -240,15 +244,40 @@ func escapeCloseMessage(s string) string {
 	return b.String()
 }
 
-func pprint(i any) {
-	s, _ := json.MarshalIndent(i, "", "  ")
-	fmt.Println(string(s))
+func pprint(i any) error {
+	s, err := json.MarshalIndent(i, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Println(string(s))
+	return err
 }
 
 // routeDataLogs keeps stdout for command output when calc or list is writing
 // machine-readable data. A non-stdout log destination is still honored.
+// hasLogFileFlag reports whether --log-file was supplied. It skips values
+// consumed by --cmd/-x so a command argument cannot be mistaken for a flag.
+func hasLogFileFlag(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--cmd" || arg == "-x":
+			i++
+			continue
+		case strings.HasPrefix(arg, "--cmd=") || strings.HasPrefix(arg, "-x="):
+			continue
+		case arg == "--log-file" || strings.HasPrefix(arg, "--log-file="):
+			return true
+		}
+	}
+	return false
+}
+
 func routeDataLogs(lg *logger.Logger) {
 	if cli.Action != "calc" && cli.Action != "list" {
+		return
+	}
+	if cli.LogFileExplicit {
 		return
 	}
 	switch cli.LogFile {

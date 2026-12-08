@@ -55,13 +55,13 @@ func assertCalcRangeDiff(t1, t2 time.Time, r1, r2 time.Duration, exp bool, t *te
 	if match != exp {
 		t.Errorf(
 			"calcRangeDiff fail: %v, %v, %v, %v, diff: %v, match: %v",
-			la.printTime(t1), la.printTime(t2), r1, r2, diff, match,
+			t1.Format("2006-01-02 15:04:05 MST"), t2.Format("2006-01-02 15:04:05 MST"), r1, r2, diff, match,
 		)
 	}
 }
 
 func toDur(str string) (dur time.Duration) {
-	dur, _ = str2dur(str)
+	dur, _ = time.ParseDuration(str)
 	return
 }
 

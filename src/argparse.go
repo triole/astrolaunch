@@ -19,14 +19,15 @@ var (
 )
 
 var cli struct {
-	Action      string `kong:"-" enum:"conf,exec,calc" default:"conf"`
-	Conf        string `help:"path to config file" short:"c" default:"${configFile}"`
-	LogFile     string `help:"log file" default:"/dev/stdout"`
-	LogLevel    string `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
-	LogColor    string `help:"when to use colors: auto, always, never" default:"auto" enum:"auto,always,never"`
-	LogJSON     bool   `help:"enable json log, instead of text one"`
-	DryRun      bool   `help:"dry run, just print operations that would run" short:"n"`
-	ExecTimeout string `help:"timeout for each executed command" short:"t" default:"120s"`
+	Action          string `kong:"-"`
+	LogFileExplicit bool   `kong:"-"`
+	Conf            string `help:"path to config file" short:"c" default:"${configFile}"`
+	LogFile         string `help:"log file" default:"/dev/stdout"`
+	LogLevel        string `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
+	LogColor        string `help:"when to use colors: auto, always, never" default:"auto" enum:"auto,always,never"`
+	LogJSON         bool   `help:"enable json log, instead of text one"`
+	DryRun          bool   `help:"dry run, just print operations that would run" short:"n"`
+	ExecTimeout     string `help:"timeout for each executed command" short:"t" default:"120s"`
 
 	Calc struct {
 		Date  string `help:"print astro calculation for a certain date, format: YYYYMMDD" short:"d"`
@@ -72,6 +73,7 @@ func parseArgs() {
 	_ = ctx.Run()
 	// ctx.FatalIfErrorf(err)
 	cli.Action = strings.Split(ctx.Command(), " ")[0]
+	cli.LogFileExplicit = hasLogFileFlag(ctx.Args)
 	if cli.Action == "version" {
 		printBuildTags(BUILDTAGS)
 		os.Exit(0)

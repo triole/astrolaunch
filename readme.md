@@ -135,7 +135,7 @@ Repeating `--cmd` creates separate operations. To run several commands inside on
 
 `--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 
-For `calc` and `list`, stdout is reserved for command output. When the default stdout log destination is in effect, their log records are written to stderr instead; an explicit `--log-file` other than stdout is still honored.
+For `calc` and `list`, stdout is reserved for command output. When the default stdout log destination is in effect, their log records are written to stderr instead; an explicit `--log-file` is still honored.
 
 Log levels are severity thresholds: `--log-level info` (the default) shows info, warnings, and errors; `warn` drops info records; `error` shows only errors and fatals; `fatal` shows only fatal records. `trace` adds trace records below `debug`.
 Notices about the logger's own failures (write and close) always go to stderr, even with `--log-file`, and are not filtered by `--log-level`.

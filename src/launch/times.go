@@ -1,10 +1,9 @@
 package launch
 
 import (
-	"fmt"
 	"time"
 
-	str2duration "github.com/xhit/go-str2duration/v2"
+	"astrolaunch/src/conf"
 )
 
 func (la Launch) calcRangeDiff(t1, t2 time.Time, preRange, postRange time.Duration) (diff time.Duration, b bool) {
@@ -20,28 +19,14 @@ func (la Launch) calcRangeDiff(t1, t2 time.Time, preRange, postRange time.Durati
 	return
 }
 
-func str2dur(s string) (time.Duration, error) {
-	return str2duration.ParseDuration(s)
-}
-
-func (la Launch) printTime(t time.Time) (s string) {
-	return t.Format("2006-01-02 15:04:05 MST")
-}
-
 func parseRanges(pre, post string) (time.Duration, time.Duration, error) {
-	preRange, err := str2dur(pre)
+	preRange, err := conf.ParseRange("pre", pre)
 	if err != nil {
-		return 0, 0, fmt.Errorf("invalid pre range %q: %w", pre, err)
+		return 0, 0, err
 	}
-	if preRange < 0 {
-		return 0, 0, fmt.Errorf("pre range %q must not be negative", pre)
-	}
-	postRange, err := str2dur(post)
+	postRange, err := conf.ParseRange("post", post)
 	if err != nil {
-		return 0, 0, fmt.Errorf("invalid post range %q: %w", post, err)
-	}
-	if postRange < 0 {
-		return 0, 0, fmt.Errorf("post range %q must not be negative", post)
+		return 0, 0, err
 	}
 	return preRange, postRange, nil
 }
