@@ -112,7 +112,7 @@ func TestSplitCommand(t *testing.T) {
 func TestExecOperations(t *testing.T) {
 	ops, err := execOperations(
 		[]string{"date", `echo "this is dawn"`},
-		"sun.dawn", "1m", "2h",
+		[]string{"sun.dawn"}, "1m", "2h",
 	)
 	if err != nil {
 		t.Fatalf("execOperations error: %v", err)
@@ -125,8 +125,9 @@ func TestExecOperations(t *testing.T) {
 		t.Fatalf("unexpected names: %q, %q", ops[0].Name, ops[1].Name)
 	}
 	for _, op := range ops {
-		if op.At != "sun.dawn" {
-			t.Fatalf("operation %q at = %q", op.Name, op.At)
+		selectors := op.Selectors()
+		if len(selectors) != 1 || selectors[0] != "sun.dawn" {
+			t.Fatalf("operation %q events = %v", op.Name, selectors)
 		}
 		if op.Range.Pre != "1m" || op.Range.Post != "2h" {
 			t.Fatalf("operation %q range = %+v", op.Name, op.Range)
@@ -141,6 +142,27 @@ func TestExecOperations(t *testing.T) {
 	}
 	if !slices.Equal(ops[1].Exec[0], []string{"echo", "this is dawn"}) {
 		t.Fatalf("second command = %#v", ops[1].Exec[0])
+	}
+}
+
+func TestExecOperationsMultipleEvents(t *testing.T) {
+	ops, err := execOperations(
+		[]string{"date"},
+		[]string{"sun.dawn", "sun.dusk"}, "1m", "2h",
+	)
+	if err != nil {
+		t.Fatalf("execOperations error: %v", err)
+	}
+	for _, op := range ops {
+		if !slices.Equal(op.Selectors(), []string{"sun.dawn", "sun.dusk"}) {
+			t.Fatalf("operation %q events = %v", op.Name, op.Selectors())
+		}
+	}
+}
+
+func TestExecOperationsRequiresEvent(t *testing.T) {
+	if _, err := execOperations([]string{"date"}, nil, "1m", "2h"); err == nil {
+		t.Fatal("execOperations() succeeded without an event")
 	}
 }
 
@@ -162,7 +184,7 @@ func TestExecOperationsErrors(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := execOperations(tc.cmds, "sun.dawn", tc.pre, tc.post); err == nil {
+			if _, err := execOperations(tc.cmds, []string{"sun.dawn"}, tc.pre, tc.post); err == nil {
 				t.Fatal("execOperations() succeeded, want error")
 			}
 		})
@@ -171,13 +193,67 @@ func TestExecOperationsErrors(t *testing.T) {
 
 func TestExecOperationsErrorNamesCommand(t *testing.T) {
 	raw := `echo "hi`
-	_, err := execOperations([]string{raw}, "sun.dawn", "1m", "2h")
+	_, err := execOperations([]string{raw}, []string{"sun.dawn"}, "1m", "2h")
 	if err == nil {
 		t.Fatal("execOperations() succeeded, want error")
 	}
 	quoted := fmt.Sprintf("%q", raw)
 	if !strings.Contains(err.Error(), quoted) {
 		t.Fatalf("error %q does not contain command %q", err, quoted)
+	}
+}
+
+func TestExecEventFlag(t *testing.T) {
+	old := cli
+	t.Cleanup(func() { cli = old })
+
+	tests := []struct {
+		name    string
+		args    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "repeated",
+			args: []string{"exec", "--event", "sun.dawn", "--event", "sun.dusk"},
+			want: []string{"sun.dawn", "sun.dusk"},
+		},
+		{
+			name: "short alias",
+			args: []string{"exec", "-e", "sun.dawn", "-e", "sun.dusk"},
+			want: []string{"sun.dawn", "sun.dusk"},
+		},
+		{
+			name: "comma separated",
+			args: []string{"exec", "--event", "sun.dawn,sun.dusk"},
+			want: []string{"sun.dawn", "sun.dusk"},
+		},
+		{
+			name:    "missing value",
+			args:    []string{"exec", "--event"},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cli = old
+			cli.Exec.Event = nil
+			parser := kong.Must(&cli, kong.Vars{"configFile": "test.yaml"})
+			_, err := parser.Parse(tc.args)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("Parse(%q) succeeded, want error", tc.args)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse(%q) error: %v", tc.args, err)
+			}
+			if !slices.Equal(cli.Exec.Event, tc.want) {
+				t.Fatalf("Event = %#v, want %#v", cli.Exec.Event, tc.want)
+			}
+		})
 	}
 }
 

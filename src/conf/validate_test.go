@@ -85,3 +85,53 @@ func TestValidateOperationValues(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateOperationValuesMultipleEvents(t *testing.T) {
+	op := Operation{
+		Events: []string{"sun.dawn", "moon.rise"},
+		Exec:   [][]string{{"date"}},
+		Range:  Range{Pre: "1m", Post: "2h"},
+	}
+	if err := validateOperationValues(op); err != nil {
+		t.Fatalf("valid multi-event operation error: %v", err)
+	}
+
+	op.Events = []string{"sun.dawn", "mars.rise"}
+	if err := validateOperationValues(op); err == nil {
+		t.Fatal("validateOperationValues accepted an invalid event")
+	}
+}
+
+func TestOperationSelectors(t *testing.T) {
+	tests := []struct {
+		name string
+		op   Operation
+		want []string
+	}{
+		{name: "at", op: Operation{At: "sun.dawn"}, want: []string{"sun.dawn"}},
+		{
+			name: "events",
+			op:   Operation{Events: []string{"sun.dawn", "sun.dusk"}},
+			want: []string{"sun.dawn", "sun.dusk"},
+		},
+		{
+			name: "events win over at",
+			op:   Operation{At: "sun.dawn", Events: []string{"sun.dusk"}},
+			want: []string{"sun.dusk"},
+		},
+		{name: "empty"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.op.Selectors()
+			if len(got) != len(tc.want) {
+				t.Fatalf("Selectors() = %v, want %v", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("Selectors() = %v, want %v", got, tc.want)
+				}
+			}
+		})
+	}
+}

@@ -21,8 +21,14 @@ func ValidateRange(label, value string) error {
 }
 
 func validateOperationValues(op Operation) error {
-	if _, _, err := calc.ParseSelector(op.At); err != nil {
-		return fmt.Errorf("invalid at selector: %w", err)
+	selectors := op.Selectors()
+	if len(selectors) == 0 {
+		return errors.New("operation defines no at event")
+	}
+	for _, selector := range selectors {
+		if _, _, err := calc.ParseSelector(selector); err != nil {
+			return fmt.Errorf("invalid at selector %q: %w", selector, err)
+		}
 	}
 	if len(op.Exec) == 0 {
 		return errors.New("operation defines no exec commands")

@@ -6,7 +6,15 @@ import (
 )
 
 func (la Launch) runTicker(op conf.Operation) int {
-	var err error
+	preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)
+	if rangeErr != nil {
+		la.Lg.Error(
+			"operation failed to parse range",
+			map[string]any{"error": rangeErr, "operation_name": op.Name},
+		)
+		return 1
+	}
+
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
@@ -19,33 +27,24 @@ func (la Launch) runTicker(op conf.Operation) int {
 
 	for {
 		la.refreshCalc()
-		op.AtTime, err = la.Calc.GetTime(op.At)
-		if err != nil {
+		outcome := la.evaluateOperation(op, preRange, postRange)
+		if outcome.Err != nil {
 			la.Lg.Error(
 				"operation failed to resolve event",
-				map[string]any{"error": err, "operation_name": op.Name},
+				map[string]any{"error": outcome.Err, "operation_name": op.Name},
 			)
 			return 1
-		} else {
-			preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)
-			if rangeErr != nil {
-				la.Lg.Error(
-					"operation failed to parse range",
-					map[string]any{"error": rangeErr, "operation_name": op.Name},
-				)
-				return 1
-			}
-			diff, fits := la.calcRangeDiff(
-				op.AtTime, la.Conf.Now.UTC, preRange, postRange,
-			)
-			la.Lg.Debug(
-				"diff too large, continue to tick",
-				map[string]any{"time": la.Conf.Now.Local, "diff": diff},
-			)
-			if fits {
-				return 0
-			}
 		}
+		if outcome.Matched {
+			return 0
+		}
+		la.Lg.Debug(
+			"waiting for event window",
+			map[string]any{
+				"time": la.Conf.Now.Local, "diff": outcome.Best.Diff,
+				"event": outcome.Best.Selector,
+			},
+		)
 
 		select {
 		case <-timeout:

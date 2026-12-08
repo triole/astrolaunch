@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestValidateExecEvent(t *testing.T) {
+func TestValidateExecEvents(t *testing.T) {
 	clc := calc.Calc{Sun: map[string]time.Time{
 		"dawn":  time.Now(),
 		"night": {},
@@ -14,25 +14,27 @@ func TestValidateExecEvent(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		at      string
+		events  []string
 		wantErr bool
 	}{
-		{name: "empty", at: "", wantErr: true},
-		{name: "valid", at: "sun.dawn"},
-		{name: "unknown source", at: "mars.dawn", wantErr: true},
-		{name: "unknown event", at: "sun.nope", wantErr: true},
-		{name: "missing source", at: "dawn", wantErr: true},
-		{name: "unavailable event", at: "sun.night", wantErr: true},
+		{name: "empty", wantErr: true},
+		{name: "valid", events: []string{"sun.dawn"}},
+		{name: "unknown source", events: []string{"mars.dawn"}, wantErr: true},
+		{name: "unknown event", events: []string{"sun.nope"}, wantErr: true},
+		{name: "missing source", events: []string{"dawn"}, wantErr: true},
+		{name: "unavailable event", events: []string{"sun.night"}, wantErr: true},
+		{name: "one available", events: []string{"sun.night", "sun.dawn"}},
+		{name: "one invalid", events: []string{"sun.dawn", "mars.dawn"}, wantErr: true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateExecEvent(tc.at, clc)
+			err := validateExecEvents(tc.events, clc)
 			if tc.wantErr && err == nil {
-				t.Fatalf("validateExecEvent(%q) succeeded, want error", tc.at)
+				t.Fatalf("validateExecEvents(%v) succeeded, want error", tc.events)
 			}
 			if !tc.wantErr && err != nil {
-				t.Fatalf("validateExecEvent(%q) error: %v", tc.at, err)
+				t.Fatalf("validateExecEvents(%v) error: %v", tc.events, err)
 			}
 		})
 	}

@@ -53,7 +53,7 @@ Besides your `location`, the operations to run are configured in a configuration
 | range | window around the event: the `pre` and `post` durations         |
 | exec  | list of commands to execute                                     |
 
-`exec` and `at` are required. An operation whose `at` selector is invalid, or whose event is unavailable for the current date and location, does not run and makes the invocation exit nonzero. Invalid `pre`/`post` duration strings are also configuration errors and exit nonzero. If `pre` or `post` is omitted for an operation, the corresponding value from `default_range` is used.
+In the configuration file, `exec` and `at` are required. An operation whose `at` selector is invalid, or whose event is unavailable for the current date and location, does not run and makes the invocation exit nonzero. Invalid `pre`/`post` duration strings are also configuration errors and exit nonzero. If `pre` or `post` is omitted for an operation, the corresponding value from `default_range` is used.
 
 ### At
 
@@ -63,7 +63,7 @@ Besides your `location`, the operations to run are configured in a configuration
 
 `range` has two durations: `pre` is how long before the event an operation may run, `post` is how long after it may still run. If astrolaunch starts two minutes before `sun.dusk`, an operation at `sun.dusk` runs only when `pre` is at least two minutes. With `post` set, the operation also runs during that time after the event. Values are duration strings such as `1h`, `30m`, or `120s`.
 
-For `exec`, `-p/--pre` and `-q/--post` set the window (defaults: `2m` and `5m`) and `-w/--wait` waits until the event window is reached instead of exiting immediately.
+For `exec`, `-p/--pre` and `-q/--post` set the window (defaults: `2m` and `5m`) and `-w/--wait` waits until the event window is reached instead of exiting immediately. Repeat `-e/--event` to give several events; the command runs once when any of those event windows matches.
 
 ## Configurations
 
@@ -110,12 +110,13 @@ astrolaunch calc -d 20241112
 astrolaunch calc -d 20241112 -r 3
 
 # execute commands given as cli args; repeat --cmd for multiple operations
-astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
-astrolaunch exec --log-level debug --log-json -w --max 2h -a sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
-astrolaunch exec -a sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
+astrolaunch exec -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
+astrolaunch exec --log-level debug --log-json -w --max 2h -e sun.dawn -p 1m -q 1m --cmd 'ls -la /tmp'
+astrolaunch exec -e sun.dawn -p 1m -q 2h --cmd 'date' --cmd 'echo "this is dawn"'
+astrolaunch exec -e sun.dawn -e sun.dusk -p 1m -q 2h --cmd 'echo "dawn or dusk"'
 
 # override the config location for one run (skips config loading)
-astrolaunch exec -l 55.520006:13.404954 -a sun.dawn -p 1m -q 2h --cmd 'date'
+astrolaunch exec -l 55.520006:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'date'
 
 # process config file and run operations defined in there
 astrolaunch ops -f test
@@ -126,11 +127,11 @@ astrolaunch list
 
 `-w` makes `exec` wait until the event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight; make sure `--max` covers the full wait. Without `-w`, `exec` exits without running the commands when the window does not match. Each child command is limited by `--exec-timeout` (default `120s`).
 
-`exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same event. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
+`exec` takes commands as `--cmd` values. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
 Repeating `--cmd` creates separate operations. To run several commands inside one operation, use an operations file with an `exec` list. `exec` runs only the commands given with `--cmd`; use `ops` for configured operations. `exec` no longer accepts a positional command: `astrolaunch exec ... date` becomes `astrolaunch exec ... --cmd date`.
 
-`-l lat:lon` supplies the location and makes `exec` skip config loading, so `exec` can run without a config file. `--at` is required, and the event must be available for the current date and location.
+`-l lat:lon` supplies the location and makes `exec` skip config loading, so `exec` can run without a config file. `-e/--event` is required; repeat it for multiple events. At least one of the events must be available for the current date and location. Events that are unavailable are ignored as long as another selector can match.
 
 `--log-json` applies to astrolaunch's own log records only. Output produced by the child command is not converted to JSON. When JSON records go to stdout, child output is written to stderr instead, so every line on stdout stays valid JSON.
 

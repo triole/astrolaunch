@@ -29,13 +29,13 @@ var cli struct {
 	ExecTimeout string `help:"timeout for each executed command" short:"t" default:"120s"`
 
 	Calc struct {
-		Date  string `help:"print astro calculation for a certain date, format: YYYYMMDD, [use with -a]" short:"d"`
-		Range int    `help:"range of days, astro calculation for a multiple days, [use with -a]" short:"r"`
+		Date  string `help:"print astro calculation for a certain date, format: YYYYMMDD" short:"d"`
+		Range int    `help:"range of days, astro calculation for multiple days" short:"r"`
 	} `cmd:"" help:"print astro calculation for a certain date"`
 
 	Exec struct {
 		Cmd      []string `help:"command line to run; quote the whole command and repeat --cmd for multiple operations" short:"x" sep:"none"`
-		At       string   `help:"event at which exec should trigger (required)" short:"a"`
+		Event    []string `help:"astro event at which exec should trigger, repeat for multiple events (required)" short:"e"`
 		Location string   `help:"location as lat:lon; when set, exec skips the config file; otherwise use the config location or the system timezone" short:"l"`
 		Pre      string   `help:"pre range" short:"p" default:"2m"`
 		Post     string   `help:"post range" short:"q" default:"5m"`

@@ -1,8 +1,9 @@
 package launch
 
 import (
+	"strings"
+
 	"astrolaunch/src/conf"
-	"time"
 )
 
 func (la Launch) WaitAndRun() int {
@@ -10,7 +11,7 @@ func (la Launch) WaitAndRun() int {
 		la.Lg.Error("no operations to wait for", map[string]any{})
 		return 1
 	}
-	// exec creates all its operations from the same event and range, so the
+	// exec creates all its operations from the same events and range, so the
 	// first operation represents the wait condition for the whole invocation.
 	if code := la.runTicker(la.Conf.Content.Operations[0]); code != 0 {
 		return code
@@ -20,57 +21,71 @@ func (la Launch) WaitAndRun() int {
 
 func (la Launch) Run() (programExitCode int) {
 	for _, op := range la.Conf.Content.Operations {
-		var err error
-		var diff time.Duration
-		fits := false
-
 		la.refreshCalc()
-		op.AtTime, err = la.Calc.GetTime(op.At)
-		if err != nil {
+
+		preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)
+		if rangeErr != nil {
+			if programExitCode == 0 {
+				programExitCode = 1
+			}
+			la.Lg.Error(
+				"operation failed to parse range",
+				map[string]any{"error": rangeErr, "operation_name": op.Name},
+			)
+			continue
+		}
+
+		outcome := la.evaluateOperation(op, preRange, postRange)
+		if outcome.Err != nil {
 			if programExitCode == 0 {
 				programExitCode = 1
 			}
 			la.Lg.Error(
 				"operation failed to resolve event",
-				map[string]any{"error": err, "operation_name": op.Name},
+				map[string]any{"error": outcome.Err, "operation_name": op.Name},
 			)
+			continue
+		}
+
+		op.AtTime = outcome.Best.At
+		if outcome.Matched {
+			la.Lg.Info("exec operation", la.printOpStatus(op, outcome))
+			_, exitcode, execErr := la.execute(op.Exec)
+			if execErr != nil && exitcode == 0 {
+				exitcode = 1
+			}
+			if exitcode != 0 && programExitCode == 0 {
+				programExitCode = exitcode
+			}
 		} else {
-			preRange, postRange, rangeErr := parseRanges(op.Range.Pre, op.Range.Post)
-			if rangeErr != nil {
-				if programExitCode == 0 {
-					programExitCode = 1
-				}
-				la.Lg.Error(
-					"operation failed to parse range",
-					map[string]any{"error": rangeErr, "operation_name": op.Name},
-				)
-				continue
-			}
-			diff, fits = la.calcRangeDiff(
-				op.AtTime, la.Conf.Now.UTC, preRange, postRange,
-			)
-			if fits {
-				la.Lg.Info("exec operation", la.printOpStatus(op, diff, fits))
-				_, exitcode, execErr := la.execute(op.Exec)
-				if execErr != nil && exitcode == 0 {
-					exitcode = 1
-				}
-				if exitcode != 0 && programExitCode == 0 {
-					programExitCode = exitcode
-				}
-			} else {
-				la.Lg.Info("skip operation", la.printOpStatus(op, diff, fits))
-			}
+			la.Lg.Info("skip operation", la.printOpStatus(op, outcome))
 		}
 	}
 	return
 }
 
-func (la Launch) printOpStatus(op conf.Operation, diff time.Duration, fits bool) map[string]any {
-	return map[string]any{
-		"name": op.Name, "at_str": op.At, "at_time": op.AtTime,
-		"lat": la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
+func (la Launch) printOpStatus(op conf.Operation, outcome operationOutcome) map[string]any {
+	selectors := op.Selectors()
+	fields := map[string]any{
+		"name": op.Name, "at_str": strings.Join(selectors, ","),
+		"at_time": op.AtTime,
+		"lat":     la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
 		"exec": op.Exec, "range": op.Range,
-		"diff": diff, "fits": fits,
+		"diff": outcome.Best.Diff, "fits": outcome.Matched,
 	}
+	if len(selectors) > 1 {
+		events := make(map[string]any, len(outcome.Statuses))
+		for _, status := range outcome.Statuses {
+			if status.Err != nil {
+				events[status.Selector] = status.Err.Error()
+			} else {
+				events[status.Selector] = status.At
+			}
+		}
+		fields["events"] = events
+		if outcome.Matched {
+			fields["matched_event"] = outcome.Best.Selector
+		}
+	}
+	return fields
 }

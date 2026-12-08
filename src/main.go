@@ -107,14 +107,14 @@ func main() {
 				map[string]any{"error": errors.New("empty exec command")},
 			)
 		}
-		if err := validateExecEvent(cli.Exec.At, clc); err != nil {
+		if err := validateExecEvents(cli.Exec.Event, clc); err != nil {
 			lg.Fatal(
 				"invalid event",
-				map[string]any{"error": err, "value": cli.Exec.At},
+				map[string]any{"error": err, "value": cli.Exec.Event},
 			)
 		}
 		ops, err := execOperations(
-			cli.Exec.Cmd, cli.Exec.At, cli.Exec.Pre, cli.Exec.Post,
+			cli.Exec.Cmd, cli.Exec.Event, cli.Exec.Pre, cli.Exec.Post,
 		)
 		if err != nil {
 			lg.Fatal("invalid exec command", map[string]any{"error": err})
@@ -271,16 +271,21 @@ func parseLocation(value string) (lat, lon float64, err error) {
 }
 
 // execOperations turns each --cmd value into its own operation, so multiple
-// commands can run at the same event in one invocation.
+// commands can run at the same events in one invocation. Each operation
+// carries the full event list and executes once when any event matches.
 func execOperations(
-	cmds []string, at, pre, post string,
+	cmds []string, events []string, pre, post string,
 ) ([]conf.Operation, error) {
+	if len(events) == 0 {
+		return nil, errors.New("no event given, use --event")
+	}
 	if err := conf.ValidateRange("pre", pre); err != nil {
 		return nil, err
 	}
 	if err := conf.ValidateRange("post", post); err != nil {
 		return nil, err
 	}
+	eventList := append([]string(nil), events...)
 	ops := make([]conf.Operation, 0, len(cmds))
 	for i, raw := range cmds {
 		argv, err := splitCommand(raw)
@@ -294,21 +299,41 @@ func execOperations(
 			return nil, fmt.Errorf("command %d %q has an empty executable", i+1, raw)
 		}
 		ops = append(ops, conf.Operation{
-			Name:  fmt.Sprintf("cmd%d", i+1),
-			At:    at,
-			Range: conf.Range{Pre: pre, Post: post},
-			Exec:  [][]string{argv},
+			Name:   fmt.Sprintf("cmd%d", i+1),
+			Events: eventList,
+			Range:  conf.Range{Pre: pre, Post: post},
+			Exec:   [][]string{argv},
 		})
 	}
 	return ops, nil
 }
 
-func validateExecEvent(at string, clc calc.Calc) error {
-	if at == "" {
-		return errors.New("no event given, use --at")
+// validateExecEvents checks each selector and requires at least one event to be
+// available for the current date and location. Events that are unavailable
+// today are tolerated as long as another selector can be used.
+func validateExecEvents(events []string, clc calc.Calc) error {
+	if len(events) == 0 {
+		return errors.New("no event given, use --event")
 	}
-	_, err := clc.GetTime(at)
-	return err
+	available := 0
+	var unavailable []string
+	for _, event := range events {
+		if _, _, err := calc.ParseSelector(event); err != nil {
+			return err
+		}
+		if _, err := clc.GetTime(event); err != nil {
+			unavailable = append(unavailable, event)
+			continue
+		}
+		available++
+	}
+	if available == 0 {
+		return fmt.Errorf(
+			"no event available for this date and location: %s",
+			strings.Join(unavailable, ", "),
+		)
+	}
+	return nil
 }
 
 func parseMaxWait(value string) (time.Duration, error) {
