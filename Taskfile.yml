@@ -3,6 +3,8 @@ version: '3'
 
 vars:
   SOURCE_FOLDER: src
+  GO_VERSION:
+    sh: go version | rg --pcre2 -o "(?<=go)[0-9\.]+"
 
 tasks:
   default:
