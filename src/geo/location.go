@@ -16,14 +16,22 @@ var zoneTables = []string{
 	"/usr/share/zoneinfo/zone1970.tab",
 }
 
-// FromTimezone returns a representative location for the system timezone.
-// It first resolves the timezone name and looks up its coordinates in the
-// system zone tables. If that fails, it derives longitude from the current
-// UTC offset and uses latitude 0. A non-nil error reports an unreadable zone
-// table while still returning the fallback location.
+// ErrNoZoneData reports that the system timezone could not be mapped to
+// coordinates, so FromTimezone fell back to a rough location.
+var ErrNoZoneData = errors.New("no timezone coordinates")
+
+// FromTimezone returns a representative location for the system timezone. It
+// resolves the timezone name and looks up its coordinates in the system zone
+// tables. When that fails it falls back to latitude 0 and the longitude of the
+// standard UTC offset, and returns an error wrapping ErrNoZoneData so the caller
+// can warn: those coordinates are a guess, not the user's location.
 func FromTimezone() (lat, lon float64, source string, err error) {
-	if name := systemTimezone(); name != "" {
-		var lookupErrs []error
+	name := systemTimezone()
+	var lookupErrs []error
+	switch name {
+	case "":
+		lookupErrs = append(lookupErrs, errors.New("system timezone is unknown"))
+	default:
 		for _, table := range zoneTables {
 			lat, lon, ok, lookupErr := lookupZoneIn(table, name)
 			if lookupErr != nil {
@@ -34,10 +42,23 @@ func FromTimezone() (lat, lon float64, source string, err error) {
 				return lat, lon, name, nil
 			}
 		}
-		err = errors.Join(lookupErrs...)
+		lookupErrs = append(lookupErrs, fmt.Errorf("%q is missing from the zone tables", name))
 	}
-	_, offset := time.Now().Zone()
-	return 0, normalizeLon(float64(offset) / 3600 * 15), "UTC offset", err
+
+	err = fmt.Errorf("%w: %w", ErrNoZoneData, errors.Join(lookupErrs...))
+	return 0, normalizeLon(float64(standardOffset()) / 3600 * 15), "UTC offset", err
+}
+
+// standardOffset returns the current UTC offset without DST. Daylight saving
+// always shifts the offset forward, so standard time is the smaller of the
+// winter and summer offsets.
+func standardOffset() int {
+	_, january := time.Date(2000, time.January, 1, 12, 0, 0, 0, time.Local).Zone()
+	_, july := time.Date(2000, time.July, 1, 12, 0, 0, 0, time.Local).Zone()
+	if july < january {
+		return july
+	}
+	return january
 }
 
 func systemTimezone() string {

@@ -174,6 +174,12 @@ func TestValidateCalcRange(t *testing.T) {
 	if err := validateCalcRange(-1); err == nil {
 		t.Fatal("validateCalcRange(-1) succeeded, want error")
 	}
+	if err := validateCalcRange(maxCalcRange); err != nil {
+		t.Fatalf("validateCalcRange(maxCalcRange) error: %v", err)
+	}
+	if err := validateCalcRange(maxCalcRange + 1); err == nil {
+		t.Fatal("validateCalcRange accepted a range above the maximum")
+	}
 }
 
 func TestPprintReturnsMarshalErrors(t *testing.T) {
@@ -224,5 +230,25 @@ func TestLogFileDefault(t *testing.T) {
 	c.LogFile = &explicit
 	if got := c.logFile(); got != explicit {
 		t.Fatalf("logFile() = %q, want %q", got, explicit)
+	}
+}
+
+func TestParseExecTimeout(t *testing.T) {
+	valid := []string{"120s", "2m", "1h", "1d"}
+	for _, value := range valid {
+		dur, err := parseExecTimeout(value)
+		if err != nil {
+			t.Fatalf("parseExecTimeout(%q) error: %v", value, err)
+		}
+		if dur <= 0 {
+			t.Fatalf("parseExecTimeout(%q) = %s, want positive duration", value, dur)
+		}
+	}
+
+	invalid := []string{"", "nope", "0", "-1m"}
+	for _, value := range invalid {
+		if _, err := parseExecTimeout(value); err == nil {
+			t.Fatalf("parseExecTimeout(%q) succeeded, want error", value)
+		}
 	}
 }

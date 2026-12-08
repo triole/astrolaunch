@@ -6,59 +6,89 @@ on:
     tags:
       - '*'
 
+permissions:
+  contents: write
+
 jobs:
   test:
     uses: ./.github/workflows/test.yaml
-    permissions: write-all
-  release:
+
+  build:
     needs:
       - test
     name: build
-    permissions: write-all
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {goos: linux, goarch: amd64}
+          - {goos: linux, goarch: arm64}
+          - {goos: darwin, goarch: amd64}
+          - {goos: darwin, goarch: arm64}
+          - {goos: windows, goarch: amd64}
+          - {goos: windows, goarch: arm64}
+          - {goos: freebsd, goarch: amd64}
     steps:
-      - name: Install dependencies
-        run: >
-          sudo apt install -y curl
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Make github config
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/make_github_config.sh
-          | bash
+
       - name: Install Go
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_install.sh
-          | bash -s -- --sudo
-      - name: Add packages in sub folders to GOROOT
-        env:
-          SOURCE_FOLDER: src
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_add_sub_packages.sh
-          | bash
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
       - name: Build
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # APP_NAME: none
-          SOURCE_FOLDER: src
-          # TARGET_FOLDER: build
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_build.sh
-          | bash
-      - name: Gzip assets
-        # env:
-        # SOURCE_FOLDER: build
-        # TARGET_FOLDER: /tmp/assets
-        # VERSION_COMMAND: date +%y.%m.%d
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/gzip_builds.sh
-          | bash
-      - if: ${{ !env.ACT }}
-        name: Upload release binaries
-        uses: alexellis/upload-assets@0.3.0
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -eu
+          name=astrolaunch
+          if [ "${GOOS}" = "windows" ]; then
+            name="${name}.exe"
+          fi
+          dir="dist/${GOOS}_${GOARCH}"
+          mkdir -p "${dir}"
+          tags="{_subversion: ${GITHUB_REF_NAME#v}, author: ${GITHUB_ACTOR}, build date: $(date -u +%Y-%m-%dT%H:%M:%SZ), git hash: ${GITHUB_SHA}, repo url: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}, go version: $(go env GOVERSION)}"
+          go build -trimpath -ldflags "-s -w -X 'main.BUILDTAGS=${tags}'" \
+            -o "${dir}/${name}" ./src
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
         with:
-          asset_paths: '["/tmp/assets/*"]'
+          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs:
+      - build
+    name: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+
+      - name: Package
+        run: |
+          set -eu
+          for dir in dist/*/; do
+            target=$(basename "${dir}")
+            tar -C "${dir}" -czf "astrolaunch_${target}.tar.gz" .
+          done
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --generate-notes || true
+          gh release upload "${GITHUB_REF_NAME}" astrolaunch_*.tar.gz --clobber --repo "${GITHUB_REPOSITORY}"

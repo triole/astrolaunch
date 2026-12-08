@@ -2,7 +2,6 @@ package calc
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -28,19 +27,46 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 	calc.Time.Time = now
 	calc.Location.Lat = lat
 	calc.Location.Lon = lon
-	arr := suncalc.GetTimes(solarNoon(date, lon), lat, lon)
+	noon := solarNoon(date, lon)
+	arr := suncalc.GetTimes(noon, lat, lon)
 	for key, val := range arr {
+		// A missing time means the event does not happen on this date and
+		// location; leaving it out keeps the output free of sentinel values.
+		if val.Value.IsZero() {
+			continue
+		}
 		calc.Sun[sunKey(toSnakeCase(string(key)))] = toLocalTime(val.Value)
 	}
-	res2 := suncalc.GetMoonTimes(date, calc.Location.Lat, calc.Location.Lon, false)
-	calc.Moon["rise"] = toLocalTime(res2.Rise)
-	calc.Moon["set"] = toLocalTime(res2.Set)
-	calc.Day.Length = calc.Sun["set"].Sub(calc.Sun["rise"])
-
-	hours := math.Floor(calc.Day.Length.Hours())
-	minutes := math.Floor(calc.Day.Length.Minutes() - (hours * 60.0))
-	calc.Day.LengthHR = fmt.Sprintf("%2dh %2dm", int(hours), int(minutes))
+	res2 := suncalc.GetMoonTimes(date, lat, lon, false)
+	if !res2.Rise.IsZero() {
+		calc.Moon["rise"] = toLocalTime(res2.Rise)
+	}
+	if !res2.Set.IsZero() {
+		calc.Moon["set"] = toLocalTime(res2.Set)
+	}
+	calc.Day.Length, calc.Day.LengthHR = dayLength(calc.Sun, noon, lat, lon)
 	return
+}
+
+// dayLength reports how long the sun stays above the horizon. Rise and set are
+// absent when the sun never crosses the horizon, so the altitude at solar noon
+// decides between polar day and polar night.
+func dayLength(sun tSunLight, noon time.Time, lat, lon float64) (time.Duration, string) {
+	rise, set := sun["rise"], sun["set"]
+	var length time.Duration
+	switch {
+	case !rise.IsZero() && !set.IsZero():
+		length = set.Sub(rise)
+		if length < 0 {
+			length = -length
+		}
+	case suncalc.GetPosition(noon, lat, lon).Altitude > 0:
+		length = 24 * time.Hour
+	}
+
+	hours := int(length.Hours())
+	minutes := int(length.Minutes()) % 60
+	return length, fmt.Sprintf("%dh %02dm", hours, minutes)
 }
 
 // LocalDate returns a date anchor for the local solar calendar date at lon for

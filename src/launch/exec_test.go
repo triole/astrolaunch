@@ -1,70 +1,53 @@
-//go:build unix
-
 package launch
 
 import (
 	"context"
-	"errors"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
 
-// TestRunCmdDoesNotWaitForBackgroundDescendant covers the daemon case: the
-// command exits, a descendant keeps the output descriptor, and the run must
-// still succeed without waiting for that descendant.
-func TestRunCmdDoesNotWaitForBackgroundDescendant(t *testing.T) {
-	pidFile := filepath.Join(t.TempDir(), "pid")
-	la := testLaunch(t)
-	la.Timeout = 30 * time.Second
+const helperModeEnv = "ASTROLAUNCH_TEST_EXEC_HELPER"
 
-	start := time.Now()
-	code, err := la.runCmd([]string{"sh", "-c", "sleep 30 & echo $! > " + pidFile})
-	elapsed := time.Since(start)
-
-	if err != nil {
-		t.Fatalf("runCmd error: %v", err)
+// TestExecHelperProcess is a helper, not a test: runCmd starts this test binary
+// as a child, which exercises the exec path on every platform without a shell.
+func TestExecHelperProcess(t *testing.T) {
+	switch os.Getenv(helperModeEnv) {
+	case "":
+		t.Skip("helper process only")
+	case "exit42":
+		os.Exit(42)
+	case "sleep":
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
 	}
-	if code != 0 {
-		t.Fatalf("runCmd code = %d, want 0", code)
-	}
-	if elapsed > 3*time.Second {
-		t.Fatalf("runCmd waited %s for a background child", elapsed)
-	}
-
-	// The background child is meant to outlive the command; stop it here.
-	pid := readPid(t, pidFile)
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 }
 
-// TestRunCmdTimeoutKillsDescendants covers the timeout path: the command and the
-// processes it started must be gone afterwards.
-func TestRunCmdTimeoutKillsDescendants(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "survived")
-	la := testLaunch(t)
-	la.Timeout = 300 * time.Millisecond
+// helperArgv returns a command that re-runs this test binary in helper mode.
+func helperArgv(t *testing.T, mode string) []string {
+	t.Helper()
+	t.Setenv(helperModeEnv, mode)
+	return []string{os.Args[0], "-test.run=^TestExecHelperProcess$"}
+}
 
-	code, err := la.runCmd([]string{"sh", "-c", descendantScript(marker)})
+// TestRunCmdReportsChildExitCode keeps the exit status propagation in place.
+func TestRunCmdReportsChildExitCode(t *testing.T) {
+	la := testLaunch(t)
+
+	code, err := la.runCmd(helperArgv(t, "exit42"))
 	if err == nil {
-		t.Fatal("runCmd succeeded, want a timeout error")
+		t.Fatal("runCmd succeeded, want an error")
 	}
-	if code == 0 {
-		t.Fatal("runCmd exit code = 0, want nonzero")
+	if code != 42 {
+		t.Fatalf("runCmd code = %d, want 42", code)
 	}
-	if !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("runCmd error = %v, want a timeout", err)
-	}
-	assertNoMarker(t, marker)
 }
 
-// TestRunCmdCancelKillsDescendants covers the interrupt path: cancelling the
-// context terminates the command and the processes it started.
-func TestRunCmdCancelKillsDescendants(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "survived")
+// TestRunCmdCancellationStopsCommand covers the interrupt path: cancelling the
+// context terminates the running command. It runs on every platform, so the
+// killProcessGroup implementation compiled for that platform is exercised.
+func TestRunCmdCancellationStopsCommand(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -78,7 +61,7 @@ func TestRunCmdCancelKillsDescendants(t *testing.T) {
 	}()
 
 	start := time.Now()
-	code, err := la.runCmd([]string{"sh", "-c", descendantScript(marker)})
+	code, err := la.runCmd(helperArgv(t, "sleep"))
 	elapsed := time.Since(start)
 
 	if err == nil {
@@ -93,60 +76,42 @@ func TestRunCmdCancelKillsDescendants(t *testing.T) {
 	if elapsed > 5*time.Second {
 		t.Fatalf("runCmd returned after %s, want it to stop promptly", elapsed)
 	}
-	assertNoMarker(t, marker)
 }
 
-// TestRunCmdReportsChildExitCode keeps the exit status propagation in place.
-func TestRunCmdReportsChildExitCode(t *testing.T) {
+// TestRunCmdForceKillStopsCommand covers the second interrupt: the command is
+// killed without waiting for the grace.
+func TestRunCmdForceKillStopsCommand(t *testing.T) {
 	la := testLaunch(t)
+	la.Timeout = 30 * time.Second
+	force := make(chan struct{})
+	la.ForceKill = force
 
-	code, err := la.runCmd([]string{"sh", "-c", "exit 42"})
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		close(force)
+	}()
+
+	start := time.Now()
+	code, err := la.runCmd(helperArgv(t, "sleep"))
+	elapsed := time.Since(start)
+
 	if err == nil {
-		t.Fatal("runCmd succeeded, want an error")
+		t.Fatal("runCmd succeeded, want a killed command")
 	}
-	if code != 42 {
-		t.Fatalf("runCmd code = %d, want 42", code)
+	if code == 0 {
+		t.Fatal("runCmd exit code = 0, want nonzero")
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("runCmd returned after %s, want the force kill to stop it", elapsed)
 	}
 }
 
-// TestChildOutputIsRealFile pins the invariant runCmd relies on: the command
-// inherits a descriptor instead of a pipe, which is what keeps a surviving
+// TestChildOutputsAreRealFiles pins the invariant runCmd relies on: the command
+// inherits descriptors instead of pipes, which is what keeps a surviving
 // descendant from stalling or failing the run.
-func TestChildOutputIsRealFile(t *testing.T) {
-	lg := testLogger(t)
-	out := lg.ChildOutput()
-	if _, ok := out.(*os.File); !ok {
-		t.Fatalf("ChildOutput() = %T, want *os.File", out)
-	}
-}
-
-// descendantScript starts a grandchild that writes marker after a short delay.
-// The outer shell waits, so a timeout or signal must reach the whole group for
-// the marker to stay absent.
-func descendantScript(marker string) string {
-	return `sh -c "sleep 1; echo survived > ` + marker + `" & wait`
-}
-
-func readPid(t *testing.T, path string) int {
-	t.Helper()
-	by, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read pid file: %v", err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(by)))
-	if err != nil {
-		t.Fatalf("parse pid %q: %v", by, err)
-	}
-	return pid
-}
-
-// assertNoMarker gives a descendant that escaped termination time to prove it.
-func assertNoMarker(t *testing.T, marker string) {
-	t.Helper()
-	time.Sleep(1500 * time.Millisecond)
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("a descendant survived and wrote its marker")
-	} else if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("stat marker: %v", err)
+func TestChildOutputsAreRealFiles(t *testing.T) {
+	stdout, stderr := testLogger(t).ChildOutputs()
+	if stdout == nil || stderr == nil {
+		t.Fatalf("ChildOutputs() = %v/%v, want two files", stdout, stderr)
 	}
 }

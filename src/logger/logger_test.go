@@ -607,7 +607,7 @@ func TestCloseReportsFileError(t *testing.T) {
 	}
 }
 
-func TestChildOutputAvoidsLogStream(t *testing.T) {
+func TestChildOutputsAvoidLogStream(t *testing.T) {
 	// This test swaps the process standard streams, so it must not run in
 	// parallel with other tests.
 	oldOut, oldErr := os.Stdout, os.Stderr
@@ -632,11 +632,12 @@ func TestChildOutputAvoidsLogStream(t *testing.T) {
 		name    string
 		json    bool
 		logFile string
-		want    *os.File
+		wantOut *os.File
+		wantErr *os.File
 	}{
-		{name: "text keeps stdout", json: false, logFile: "", want: os.Stdout},
-		{name: "json moves child off stdout", json: true, logFile: "", want: os.Stderr},
-		{name: "json to stderr moves child to stdout", json: true, logFile: "stderr", want: os.Stdout},
+		{name: "text keeps both streams", json: false, logFile: "", wantOut: os.Stdout, wantErr: os.Stderr},
+		{name: "json moves child off stdout", json: true, logFile: "", wantOut: os.Stderr, wantErr: os.Stderr},
+		{name: "json to stderr moves child to stdout", json: true, logFile: "stderr", wantOut: os.Stdout, wantErr: os.Stdout},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -645,27 +646,65 @@ func TestChildOutputAvoidsLogStream(t *testing.T) {
 				t.Fatalf("NewLogger: %v", err)
 			}
 			t.Cleanup(func() { _ = lg.Close() })
-			if got := lg.ChildOutput(); got != tc.want {
-				t.Fatalf("ChildOutput() = %v, want %v", got, tc.want)
+			out, errOut := lg.ChildOutputs()
+			if out != tc.wantOut || errOut != tc.wantErr {
+				t.Fatalf("ChildOutputs() = %v/%v, want %v/%v", out, errOut, tc.wantOut, tc.wantErr)
 			}
 		})
 	}
 }
 
-func TestChildOutputKeepsStdoutWhenLoggingToFile(t *testing.T) {
+func TestChildOutputsStayStandardWhenLoggingToFile(t *testing.T) {
 	lg, err := NewLogger("info", filepath.Join(t.TempDir(), "log.json"), true, "never")
 	if err != nil {
 		t.Fatalf("NewLogger: %v", err)
 	}
 	t.Cleanup(func() { _ = lg.Close() })
-	if got := lg.ChildOutput(); got != os.Stdout {
-		t.Fatalf("ChildOutput() = %v, want stdout for a file log", got)
+	out, errOut := lg.ChildOutputs()
+	if out != os.Stdout || errOut != os.Stderr {
+		t.Fatalf("ChildOutputs() = %v/%v, want stdout/stderr for a file log", out, errOut)
 	}
 }
 
 type invalidJSONValue struct{}
 
 func (invalidJSONValue) MarshalJSON() ([]byte, error) { return []byte("{"), nil }
+
+func TestJSONDoesNotEscapeHTML(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", true, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+	lg.Info("html", map[string]any{"cmd": "echo <a> && <b>"})
+
+	line := buf.String()
+	if !strings.Contains(line, "<a> && <b>") {
+		t.Fatalf("record lost its HTML characters: %q", line)
+	}
+	if strings.Contains(line, `\u003c`) || strings.Contains(line, `\u0026`) {
+		t.Fatalf("record escaped HTML: %q", line)
+	}
+}
+
+func TestTextDoesNotEscapeHTML(t *testing.T) {
+	var buf strings.Builder
+	lg, err := NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+	lg.Info("exec", map[string]any{"cmd": []string{"sh", "-c", "echo 1>&2"}})
+
+	line := buf.String()
+	if !strings.Contains(line, "1>&2") {
+		t.Fatalf("text record lost its HTML characters: %q", line)
+	}
+	if strings.Contains(line, `\u003e`) {
+		t.Fatalf("text record escaped HTML: %q", line)
+	}
+}
 
 func TestJSONOutputAlwaysValid(t *testing.T) {
 	var buf strings.Builder
@@ -1047,8 +1086,9 @@ func TestChildOutputRecognizesDuplicatedStdout(t *testing.T) {
 		t.Skipf("cannot open /dev/fd/1: %v", err)
 	}
 	t.Cleanup(func() { _ = lg.Close() })
-	if got := lg.ChildOutput(); got != os.Stderr {
-		t.Fatalf("ChildOutput() = %v, want stderr for a duplicated stdout", got)
+	out, errOut := lg.ChildOutputs()
+	if out != os.Stderr || errOut != os.Stderr {
+		t.Fatalf("ChildOutputs() = %v/%v, want stderr for a duplicated stdout", out, errOut)
 	}
 }
 
@@ -1229,8 +1269,9 @@ func TestChildOutputUnknownDestination(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = lg.Close() })
 
-	if got := lg.ChildOutput(); got != os.Stderr {
-		t.Fatalf("ChildOutput() = %v, want stderr when the destination is unknown", got)
+	out, errOut := lg.ChildOutputs()
+	if out != os.Stderr || errOut != os.Stderr {
+		t.Fatalf("ChildOutputs() = %v/%v, want stderr when the destination is unknown", out, errOut)
 	}
 }
 
@@ -1443,8 +1484,9 @@ func TestChildOutputClosedStdout(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = lg.Close() })
 
-	if got := lg.ChildOutput(); got != os.Stderr {
-		t.Fatalf("ChildOutput() = %v, want stderr when stdout cannot be identified", got)
+	out, errOut := lg.ChildOutputs()
+	if out != os.Stderr || errOut != os.Stderr {
+		t.Fatalf("ChildOutputs() = %v/%v, want stderr when stdout cannot be identified", out, errOut)
 	}
 }
 

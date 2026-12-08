@@ -7,32 +7,27 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: go test
-    permissions: write-all
     runs-on: ubuntu-latest
     steps:
-      - name: Install dependencies
-        run: >
-          sudo apt install -y curl
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - name: Install Go
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_install.sh
-          | bash -s -- --sudo
-      - name: Add packages in sub folders to GOROOT
-        env:
-          SOURCE_FOLDER: src
-        run: >
-          curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_add_sub_packages.sh
-          | bash
-      - name: run tests
-        env:
-          SOURCE_FOLDER: src
-        run: >
-          echo ${PATH} & curl -sL https://raw.githubusercontent.com/triole/ghwfe/master/sh/go_test.sh
-          | bash
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -race -coverpkg=./...

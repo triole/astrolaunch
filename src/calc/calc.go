@@ -77,12 +77,9 @@ func (calc Calc) GetTime(ra string) (time.Time, error) {
 		tim, ok = calc.Moon[event]
 	}
 
-	if !ok {
-		return time.Time{}, fmt.Errorf(
-			"unknown astro event %q for %s: %w", event, cond, ErrInvalidSelector,
-		)
-	}
-	if tim.IsZero() {
+	// ParseSelector validated the name, so a missing entry has no time for this
+	// date and location; an empty dataset gives the same answer.
+	if !ok || tim.IsZero() {
 		return time.Time{}, fmt.Errorf(
 			"astro event %q is not available for this date and location: %w",
 			ra, ErrEventUnavailable,

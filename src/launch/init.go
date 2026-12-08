@@ -2,6 +2,7 @@ package launch
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"astrolaunch/src/calc"
@@ -15,10 +16,38 @@ type Launch struct {
 	Lg   *logger.Logger
 	// Ctx stops running commands and the wait loop when it is done. A nil Ctx
 	// means context.Background(), so callers without a context need no setup.
-	Ctx       context.Context
+	Ctx context.Context
+	// InterruptSignal, when set, reports the signal that stopped the run. It is
+	// forwarded to a running command before the process group is force-killed.
+	InterruptSignal func() os.Signal
+	// InterruptExitCode, when set, reports the process status for a run stopped
+	// by that signal. Nil means 1.
+	InterruptExitCode func() int
+	// ForceKill, when non-nil and closed, kills a running command at once. It
+	// backs a second interrupt, which must not wait out the grace.
+	ForceKill <-chan struct{}
 	Timeout   time.Duration
 	MaxWait   time.Duration
 	CalcReady bool // refresh Calc with current time before use
+}
+
+// interruptSignal returns the signal that stopped the run, if any.
+func (la Launch) interruptSignal() os.Signal {
+	if la.InterruptSignal == nil {
+		return nil
+	}
+	return la.InterruptSignal()
+}
+
+// interruptExitCode returns the exit status for an interrupted run.
+func (la Launch) interruptExitCode() int {
+	if la.InterruptExitCode == nil {
+		return 1
+	}
+	if code := la.InterruptExitCode(); code != 0 {
+		return code
+	}
+	return 1
 }
 
 // context returns the context commands and waits run under.

@@ -1,6 +1,7 @@
 package calc
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -113,5 +114,79 @@ func TestInitAtUsesDateButKeepsTimestamp(t *testing.T) {
 	}
 	if got := noon.UTC().Format("2006-01-02"); got != "2024-06-01" {
 		t.Fatalf("solar noon date = %s, want 2024-06-01", got)
+	}
+}
+
+func TestDayLengthReportsPolarConditions(t *testing.T) {
+	// Svalbard: the sun does not cross the horizon in midsummer or midwinter.
+	summer := time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)
+	midnightSun := InitAt(summer, summer, 78.22, 15.65)
+	if midnightSun.Day.Length != 24*time.Hour {
+		t.Fatalf("midnight sun length = %s, want 24h", midnightSun.Day.Length)
+	}
+	if midnightSun.Day.LengthHR != "24h 00m" {
+		t.Fatalf("midnight sun length_hr = %q, want %q", midnightSun.Day.LengthHR, "24h 00m")
+	}
+	if _, ok := midnightSun.Sun["rise"]; ok {
+		t.Fatal("midnight sun reports a sunrise")
+	}
+
+	winter := time.Date(2024, 12, 21, 0, 0, 0, 0, time.UTC)
+	polarNight := InitAt(winter, winter, 78.22, 15.65)
+	if polarNight.Day.Length != 0 {
+		t.Fatalf("polar night length = %s, want 0", polarNight.Day.Length)
+	}
+	if polarNight.Day.LengthHR != "0h 00m" {
+		t.Fatalf("polar night length_hr = %q, want %q", polarNight.Day.LengthHR, "0h 00m")
+	}
+	if _, ok := polarNight.Sun["rise"]; ok {
+		t.Fatal("polar night reports a sunrise")
+	}
+}
+
+func TestDayLengthMatchesRiseAndSet(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := InitAt(date, date, 52.52, 13.4)
+
+	want := c.Sun["set"].Sub(c.Sun["rise"])
+	if c.Day.Length != want {
+		t.Fatalf("length = %s, want %s", c.Day.Length, want)
+	}
+	if c.Day.LengthHR != "16h 29m" {
+		t.Fatalf("length_hr = %q, want %q", c.Day.LengthHR, "16h 29m")
+	}
+}
+
+func TestUnavailableEventsAreOmitted(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := InitAt(date, date, 52.52, 13.4) // no astronomical night in June
+
+	if _, ok := c.Sun["night"]; ok {
+		t.Fatal("night is reported although it does not occur")
+	}
+	for key, at := range c.Sun {
+		if at.IsZero() {
+			t.Fatalf("sun.%s is zero", key)
+		}
+	}
+	for key, at := range c.Moon {
+		if at.IsZero() {
+			t.Fatalf("moon.%s is zero", key)
+		}
+	}
+}
+
+func TestGetTimeReportsUnavailableEvents(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := InitAt(date, date, 52.52, 13.4)
+
+	if _, err := c.GetTime("sun.night"); !errors.Is(err, ErrEventUnavailable) {
+		t.Fatalf("GetTime(sun.night) error = %v, want ErrEventUnavailable", err)
+	}
+	if _, err := (Calc{}).GetTime("sun.dawn"); !errors.Is(err, ErrEventUnavailable) {
+		t.Fatalf("GetTime on an empty Calc error = %v, want ErrEventUnavailable", err)
+	}
+	if _, err := c.GetTime("sun.dawn"); err != nil {
+		t.Fatalf("GetTime(sun.dawn) error = %v, want nil", err)
 	}
 }

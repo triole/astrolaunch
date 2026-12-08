@@ -23,8 +23,6 @@ The astro data currently available is listed below.
     "nadir": "2024-06-01T01:05:43.025672448+02:00",
     "nautical_dawn": "2024-06-01T02:49:58.605823488+02:00",
     "nautical_dusk": "2024-06-01T23:21:27.445521152+02:00",
-    "night": "0001-01-01T00:53:28+00:53",
-    "night_end": "0001-01-01T00:53:28+00:53",
     "rise": "2024-06-01T04:50:47.40565248+02:00",
     "rise_end": "2024-06-01T04:55:18.451255552+02:00",
     "set": "2024-06-01T21:20:38.64569216+02:00",
@@ -44,11 +42,13 @@ The astro data currently available is listed below.
 
 ## How to
 
-Astrolaunch does not use configuration files. Everything a run needs is supplied on the command line. A location is set with `-l lat:lon`; when it is omitted, astrolaunch derives a location from the system timezone using the system zone tables, falling back to the current UTC offset.
+Astrolaunch does not use configuration files. Everything a run needs is supplied on the command line. A location is set with `-l lat:lon`; when it is omitted, astrolaunch derives a location from the system timezone using the system zone tables, falling back to latitude 0 and the standard UTC offset; that fallback is logged as a warning.
 
 ### Events
 
-An event selector points into the astro data above; the source must be `sun` or `moon`. Run `astrolaunch list` to print the available event keys. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.nadir`, `moon.rise`, `moon.set`.
+An event selector points into the astro data above; the source must be `sun` or `moon`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.nadir`, `moon.rise`, `moon.set`.
+
+An event that does not happen on a given date and location (an astronomical night in midsummer, a sunrise in polar night) has no time: it is omitted from `calc` output, and `astrolaunch list` prints only the keys that are available for the current date and location.
 
 ### Range
 
@@ -62,7 +62,7 @@ If astrolaunch starts two minutes before `sun.dusk`, a command for `sun.dusk` ru
 
 Commands are given with `--cmd`. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
-`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. Each child command is limited by `--exec-timeout` (default `120s`); a command that exceeds it is terminated together with the processes it started. Astrolaunch does the same when it receives `SIGINT` or `SIGTERM`, and stops waiting.
+`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. Each child command is limited by `--exec-timeout` (default `120s`). A command that exceeds it is killed at once, together with the processes it started where the system has POSIX process groups; a process that detaches into its own session is not followed. On `SIGINT` or `SIGTERM` astrolaunch stops waiting and forwards the signal to that process group, and once the interrupted command exits, anything it left behind in the group is killed as well. If the command is still running two seconds later it is force-killed; a second signal force-kills it at once. It exits with 130 or 143 unless the command handled the signal and exited with its own status. Because every command runs in its own process group, `Ctrl-Z` suspends only astrolaunch and the command keeps running.
 
 ### Location
 
@@ -73,7 +73,7 @@ Live calculations derive their calendar date from the configured longitude (`lon
 ## Usage examples
 
 ```bash
-# calc diff and print
+# calc diff and print, optionally for N consecutive days (default 1, at most 3660)
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3
 

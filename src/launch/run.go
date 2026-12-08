@@ -13,13 +13,23 @@ func (la Launch) WaitAndRun() int {
 	}
 	// exec creates all its operations from the same events and range, so the
 	// first operation represents the wait condition for the whole invocation.
-	if code := la.runTicker(la.Conf.Content.Operations[0]); code != 0 {
+	waited, code := la.runTicker(la.Conf.Content.Operations[0])
+	if code != 0 {
 		return code
 	}
-	return la.Run()
+	return la.run(&waited)
 }
 
 func (la Launch) Run() (programExitCode int) {
+	return la.run(nil)
+}
+
+// run executes every operation. When waited is not nil it is the outcome the
+// ticker already matched; every operation uses it instead of evaluating again,
+// so a window that closed a moment ago is not turned into a skip. WaitAndRun
+// only calls run this way for operations that share one event list and range
+// (exec builds one operation per command from the same flags).
+func (la Launch) run(waited *operationOutcome) (programExitCode int) {
 	for _, op := range la.Conf.Content.Operations {
 		if err := la.context().Err(); err != nil {
 			la.Lg.Warn(
@@ -27,7 +37,7 @@ func (la Launch) Run() (programExitCode int) {
 				map[string]any{"error": err, "operation_name": op.Name},
 			)
 			if programExitCode == 0 {
-				programExitCode = 1
+				programExitCode = la.interruptExitCode()
 			}
 			break
 		}
@@ -45,7 +55,12 @@ func (la Launch) Run() (programExitCode int) {
 			continue
 		}
 
-		outcome := la.evaluateOperation(op, preRange, postRange)
+		var outcome operationOutcome
+		if waited != nil {
+			outcome = *waited
+		} else {
+			outcome = la.evaluateOperation(op, preRange, postRange)
+		}
 		if outcome.Err != nil {
 			if programExitCode == 0 {
 				programExitCode = 1

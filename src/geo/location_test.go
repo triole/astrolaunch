@@ -1,11 +1,13 @@
 package geo
 
 import (
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseISO6709(t *testing.T) {
@@ -88,17 +90,41 @@ func TestNormalizeLon(t *testing.T) {
 
 func TestFromTimezoneValid(t *testing.T) {
 	lat, lon, source, err := FromTimezone()
-	if err != nil {
-		t.Errorf("FromTimezone error: %v", err)
-	}
 	if lat < -90 || lat > 90 {
 		t.Errorf("latitude %v out of range", lat)
 	}
 	if lon < -180 || lon > 180 {
 		t.Errorf("longitude %v out of range", lon)
 	}
-	if source == "" {
-		t.Error("empty source")
+	switch {
+	case err == nil:
+		if source == "" {
+			t.Error("empty source")
+		}
+	case errors.Is(err, ErrNoZoneData):
+		// No zone tables (containers, minimal images): the fallback is reported.
+		if source != "UTC offset" {
+			t.Errorf("source = %q, want UTC offset", source)
+		}
+		if lat != 0 {
+			t.Errorf("fallback latitude = %v, want 0", lat)
+		}
+	default:
+		t.Errorf("FromTimezone error: %v", err)
+	}
+}
+
+func TestStandardOffsetIgnoresDST(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skipf("no timezone data: %v", err)
+	}
+	old := time.Local
+	time.Local = loc
+	t.Cleanup(func() { time.Local = old })
+
+	if got := standardOffset(); got != 3600 {
+		t.Fatalf("standardOffset() = %d, want 3600 (CET)", got)
 	}
 }
 

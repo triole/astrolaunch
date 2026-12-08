@@ -8,8 +8,8 @@ import (
 	str2duration "github.com/xhit/go-str2duration/v2"
 )
 
-// ValidateLocation checks coordinates. Both zero values mean that no location
-// is configured and are accepted.
+// ValidateLocation checks that the coordinates are finite and within range. The
+// zero coordinates are a valid location (0, 0), not a marker for "unset".
 func ValidateLocation(lat, lon float64) error {
 	if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
 		return fmt.Errorf("latitude %v out of range [-90, 90]", lat)

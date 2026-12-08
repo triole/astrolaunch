@@ -29,6 +29,7 @@
 package logger
 
 import (
+	"bytes"
 	"encoding"
 	"encoding/json"
 	"errors"
@@ -267,7 +268,7 @@ func styleValue(colors bool, v any) (s string) {
 		if s, ok := nv.(string); ok {
 			return escapeText(s)
 		}
-		if by, err := json.Marshal(nv); err == nil {
+		if by, err := marshalJSON(nv); err == nil {
 			return escapeText(string(by))
 		}
 		return escapeText(fmt.Sprint(nv))
@@ -454,7 +455,7 @@ func (l *Logger) notice(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	w, jsonOutput := l.noticeState()
 	if jsonOutput {
-		line, _ := json.Marshal(noticeRecord{
+		line, _ := marshalJSON(noticeRecord{
 			Time:  time.Now().Format(time.RFC3339Nano),
 			Level: "error",
 			Msg:   msg,
@@ -514,7 +515,7 @@ func (l *Logger) buildRecord(rec record, level string, msg string, fields map[st
 func (r record) render(ts time.Time) string {
 	if r.isJSON {
 		r.entry["time"] = jsonValue(ts.Format(time.RFC3339Nano))
-		by, _ := json.Marshal(r.entry)
+		by, _ := marshalJSON(r.entry)
 		return string(by)
 	}
 	tsStr := formatTime(ts)
@@ -555,6 +556,18 @@ func (l *Logger) jsonEntry(level string, msg string, fields map[string]any) map[
 	return entry
 }
 
+// marshalJSON encodes v without HTML escaping, so characters such as '<', '>'
+// and '&' stay readable in log records instead of becoming \u003c escapes.
+func marshalJSON(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
 // jsonValue encodes one field value. Errors and durations become strings, and
 // a value with a String method but no JSON or text marshaler is rendered the
 // same way as in the text log. Values that encoding/json cannot represent fall
@@ -564,7 +577,7 @@ func (l *Logger) jsonEntry(level string, msg string, fields map[string]any) map[
 func jsonValue(v any) (raw json.RawMessage) {
 	defer func() {
 		if r := recover(); r != nil {
-			raw, _ = json.Marshal(escapeText(fmt.Sprintf("<panic: %v>", r)))
+			raw, _ = marshalJSON(escapeText(fmt.Sprintf("<panic: %v>", r)))
 		}
 	}()
 	if err, ok := v.(error); ok {
@@ -574,9 +587,9 @@ func jsonValue(v any) (raw json.RawMessage) {
 		v = d.String()
 	}
 	nv := normalizeValue(v)
-	by, err := json.Marshal(nv)
+	by, err := marshalJSON(nv)
 	if err != nil {
-		by, _ = json.Marshal(fmt.Sprint(nv))
+		by, _ = marshalJSON(fmt.Sprint(nv))
 	}
 	return json.RawMessage(by)
 }
@@ -604,42 +617,48 @@ func (l *Logger) SetOutput(w io.Writer) {
 	l.format = logFormat(l.colors)
 }
 
-// ChildOutput returns the destination for output written by child processes.
-// Text logs share stdout with child output. JSON records are meant to be
-// parsed, so when they are written to a standard stream the child output is
-// moved to the other one, keeping every line of the log stream valid JSON. If
-// any of the streams involved cannot be identified, stderr is returned so
-// stdout stays clean. The destination is snapshotted under the lock, so a
-// concurrent SetOutput does not affect this call.
-func (l *Logger) ChildOutput() io.Writer {
+// ChildOutputs returns the destinations for a child process's standard output
+// and standard error. Both are ordinary descriptors, so the child writes to them
+// directly: nothing is piped through this process, and a descendant that outlives
+// the child cannot keep a pipe open or make the run wait for it.
+//
+// Text logs leave the streams alone. JSON records must stay parseable, so child
+// output is moved off whichever standard stream carries the log: with JSON on
+// stdout both child streams go to stderr, and with JSON on stderr both go to
+// stdout. If the streams cannot be identified, stderr is used so stdout stays
+// clean. The destinations are snapshotted under the lock.
+func (l *Logger) ChildOutputs() (stdout, stderr *os.File) {
 	l.mu.Lock()
 	f, ok := l.out.(*os.File)
 	jsonOutput := l.jsonOutput
 	l.mu.Unlock()
-	if !ok {
-		return os.Stdout
+
+	if !ok || !jsonOutput {
+		return os.Stdout, os.Stderr
 	}
-	if jsonOutput {
-		fi, err := f.Stat()
-		if err != nil {
-			return os.Stderr
-		}
-		outInfo, err := os.Stdout.Stat()
-		if err != nil {
-			return os.Stderr
-		}
-		errInfo, err := os.Stderr.Stat()
-		if err != nil {
-			return os.Stderr
-		}
-		switch {
-		case sameFileInfo(fi, outInfo):
-			return os.Stderr
-		case sameFileInfo(fi, errInfo):
-			return os.Stdout
-		}
+
+	fi, err := f.Stat()
+	if err != nil {
+		return os.Stderr, os.Stderr
 	}
-	return os.Stdout
+	outInfo, err := os.Stdout.Stat()
+	if err != nil {
+		return os.Stderr, os.Stderr
+	}
+	errInfo, err := os.Stderr.Stat()
+	if err != nil {
+		return os.Stderr, os.Stderr
+	}
+	switch {
+	case sameFileInfo(fi, outInfo):
+		// JSON on stdout: both child streams move to stderr to keep it valid.
+		return os.Stderr, os.Stderr
+	case sameFileInfo(fi, errInfo):
+		// JSON on stderr: stdout is free.
+		return os.Stdout, os.Stdout
+	}
+	// JSON goes to a file: both standard streams are free.
+	return os.Stdout, os.Stderr
 }
 
 // sameFileInfo reports whether a and b refer to the same file, pipe or device.

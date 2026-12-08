@@ -110,7 +110,7 @@ func TestRunTickerMatchesAnyEvent(t *testing.T) {
 		MaxWait: time.Nanosecond,
 	}
 
-	code := la.runTicker(conf.Operation{
+	_, code := la.runTicker(conf.Operation{
 		Name:   "multi",
 		Events: []string{"sun.rise", "sun.dawn"},
 		Range:  conf.Range{Pre: "1m", Post: "1m"},

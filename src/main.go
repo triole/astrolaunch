@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,11 +30,8 @@ func main() {
 	routeDataLogs(lg)
 	var execTimeout time.Duration
 	if cli.Action == "exec" {
-		parsed, err := time.ParseDuration(cli.ExecTimeout)
-		if err != nil || parsed <= 0 {
-			if err == nil {
-				err = errors.New("exec timeout must be greater than zero")
-			}
+		parsed, err := parseExecTimeout(cli.ExecTimeout)
+		if err != nil {
 			lg.Fatal(
 				"invalid exec timeout, use a duration like 30s or 2m",
 				map[string]any{"error": err, "value": cli.ExecTimeout},
@@ -72,7 +67,7 @@ func main() {
 		lat, lon, source, tzErr := geo.FromTimezone()
 		if tzErr != nil {
 			lg.Warn(
-				"zone table lookup failed, using UTC offset",
+				"system timezone has no coordinates, using latitude 0 and the UTC offset",
 				map[string]any{"error": tzErr},
 			)
 		}
@@ -90,7 +85,10 @@ func main() {
 		if err := validateCalcRange(cli.Calc.Range); err != nil {
 			lg.Fatal("invalid range", map[string]any{"error": err, "value": cli.Calc.Range})
 		}
-		var add int
+		count := cli.Calc.Range
+		if count < 1 {
+			count = 1
+		}
 		var res []calc.Calc
 		dateGiven := cli.Calc.Date != ""
 		if dateGiven {
@@ -103,12 +101,10 @@ func main() {
 			}
 			cnf.SetNow(tim)
 		}
-		for i := 0; i <= cli.Calc.Range; i++ {
-			add = 1
-			if i == 0 {
-				add = 0
+		for i := 0; i < count; i++ {
+			if i > 0 {
+				cnf.SetNow(cnf.Now.Local.AddDate(0, 0, 1))
 			}
-			cnf.SetNow(cnf.Now.Local.AddDate(0, 0, add))
 			if dateGiven {
 				clc = calc.Init(
 					cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
@@ -121,7 +117,7 @@ func main() {
 			res = append(res, clc)
 		}
 		var printErr error
-		if cli.Calc.Range == 0 {
+		if count == 1 {
 			printErr = pprint(res[0])
 		} else {
 			printErr = pprint(res)
@@ -160,16 +156,16 @@ func main() {
 
 	var programExitCode int
 	la := launch.Init(cnf, clc, lg)
+	var interrupts *interruptWatcher
 	if cli.Action == "exec" {
-		// Interrupting astrolaunch stops the running command and the processes
-		// it started. Restoring the default handling after the first signal lets
-		// a second one terminate astrolaunch immediately.
-		ctx, stop := signal.NotifyContext(context.Background(), interruptSignals()...)
-		go func() {
-			<-ctx.Done()
-			stop()
-		}()
-		la.Ctx = ctx
+		// Interrupting astrolaunch stops the running command and the processes it
+		// started: the signal is forwarded to them, and the group is killed if it
+		// is still running a moment later.
+		interrupts = watchInterrupts()
+		la.Ctx = interrupts.Context()
+		la.InterruptSignal = interrupts.Signal
+		la.InterruptExitCode = interrupts.ExitCode
+		la.ForceKill = interrupts.Force()
 	}
 	if execTimeout > 0 {
 		la.Timeout = execTimeout
@@ -189,7 +185,11 @@ func main() {
 	} else {
 		programExitCode = la.Run()
 	}
-	lg.Info("done", map[string]any{"occured_errors": programExitCode})
+	if interrupts != nil {
+		// The run is over: let a signal terminate the process again.
+		interrupts.Stop()
+	}
+	lg.Info("done", map[string]any{"exit_code": programExitCode})
 	closeLogger(lg)
 	os.Exit(normalizeExitCode(programExitCode))
 }
@@ -377,11 +377,31 @@ func calcForNow(now time.Time, lat, lon float64) calc.Calc {
 	return calc.InitAt(now, calc.LocalDate(now, lon), lat, lon)
 }
 
+// maxCalcRange bounds --range; a decade of daily calculations is far more than
+// anyone prints, and the JSON output grows linearly.
+const maxCalcRange = 3660
+
 func validateCalcRange(value int) error {
-	if value < 0 {
+	switch {
+	case value < 0:
 		return errors.New("range must not be negative")
+	case value > maxCalcRange:
+		return fmt.Errorf("range %d is larger than the maximum of %d days", value, maxCalcRange)
 	}
 	return nil
+}
+
+// parseExecTimeout accepts the same duration syntax as the range flags, so
+// "1d" works here as it does for --pre, --post and --max.
+func parseExecTimeout(value string) (time.Duration, error) {
+	dur, err := str2duration.ParseDuration(value)
+	if err != nil {
+		return 0, err
+	}
+	if dur <= 0 {
+		return 0, errors.New("exec timeout must be greater than zero")
+	}
+	return dur, nil
 }
 
 func parseMaxWait(value string) (time.Duration, error) {
