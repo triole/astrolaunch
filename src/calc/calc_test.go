@@ -78,3 +78,15 @@ func TestInitUsesRequestedCalendarDay(t *testing.T) {
 		})
 	}
 }
+
+func TestInitLocalizesMoonTimes(t *testing.T) {
+	c := Init(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC), 52.52, 13.4)
+	for _, key := range []string{"rise", "set"} {
+		if c.Moon[key].IsZero() {
+			t.Fatalf("moon.%s is unavailable", key)
+		}
+		if got := c.Moon[key].Location().String(); got != time.Local.String() {
+			t.Fatalf("moon.%s location = %q, want %q", key, got, time.Local.String())
+		}
+	}
+}

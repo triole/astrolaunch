@@ -22,8 +22,8 @@ func Init(now time.Time, lat, lon float64) (calc Calc) {
 		calc.Sun[sunKey(toSnakeCase(string(key)))] = toLocalTime(val.Value)
 	}
 	res2 := suncalc.GetMoonTimes(now, calc.Location.Lat, calc.Location.Lon, false)
-	calc.Moon["rise"] = res2.Rise
-	calc.Moon["set"] = res2.Set
+	calc.Moon["rise"] = toLocalTime(res2.Rise)
+	calc.Moon["set"] = toLocalTime(res2.Set)
 	calc.Day.Length = calc.Sun["set"].Sub(calc.Sun["rise"])
 
 	hours := math.Floor(calc.Day.Length.Hours())
