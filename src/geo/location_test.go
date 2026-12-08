@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -59,7 +60,11 @@ func TestLookupZoneIn(t *testing.T) {
 		{"Missing/Zone", 0, 0, false},
 	}
 	for _, tc := range cases {
-		lat, lon, ok := lookupZoneIn(path, tc.name)
+		lat, lon, ok, err := lookupZoneIn(path, tc.name)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", tc.name, err)
+			continue
+		}
 		if ok != tc.ok {
 			t.Errorf("%q: ok=%v, want %v", tc.name, ok, tc.ok)
 			continue
@@ -82,7 +87,10 @@ func TestNormalizeLon(t *testing.T) {
 }
 
 func TestFromTimezoneValid(t *testing.T) {
-	lat, lon, source := FromTimezone()
+	lat, lon, source, err := FromTimezone()
+	if err != nil {
+		t.Errorf("FromTimezone error: %v", err)
+	}
 	if lat < -90 || lat > 90 {
 		t.Errorf("latitude %v out of range", lat)
 	}
@@ -91,5 +99,38 @@ func TestFromTimezoneValid(t *testing.T) {
 	}
 	if source == "" {
 		t.Error("empty source")
+	}
+}
+
+func TestLookupZoneInSurfacesScannerErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "zone.tab")
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", 64*1024+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, ok, err := lookupZoneIn(path, "Europe/Berlin")
+	if err == nil {
+		t.Fatal("lookupZoneIn succeeded for an unreadable scanner input")
+	}
+	if ok {
+		t.Fatal("lookupZoneIn reported a result despite a scanner error")
+	}
+}
+
+func TestFromTimezoneSurfacesLookupErrors(t *testing.T) {
+	oldTables := zoneTables
+	path := filepath.Join(t.TempDir(), "zone.tab")
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", 64*1024+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	zoneTables = []string{path}
+	t.Cleanup(func() { zoneTables = oldTables })
+	t.Setenv("TZ", "Europe/Berlin")
+
+	_, _, source, err := FromTimezone()
+	if err == nil {
+		t.Fatal("FromTimezone did not surface a zone-table read error")
+	}
+	if source != "UTC offset" {
+		t.Fatalf("source = %q, want UTC offset fallback", source)
 	}
 }

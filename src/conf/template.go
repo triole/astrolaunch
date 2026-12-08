@@ -9,30 +9,41 @@ import (
 	"text/template"
 )
 
-func (conf Conf) templateFile(str string) (by []byte, err error) {
-	ud := conf.getUserdataMap()
-	buf := &bytes.Buffer{}
-	templ, err := template.New("conf").Parse(str)
-	if err == nil {
-		templ.Execute(buf, map[string]any{
-			"confdir": filepath.Dir(conf.pabs(conf.FileName)),
-			"CONFDIR": filepath.Dir(conf.pabs(conf.FileName)),
-			"SELFDIR": filepath.Dir(conf.pabs(conf.FileName)),
-			"selfdir": filepath.Dir(conf.pabs(conf.FileName)),
-			"workdir": conf.pwd(),
-			"WORKDIR": conf.pwd(),
-			"home":    ud["home"],
-			"HOME":    ud["home"],
-			"uid":     ud["uid"],
-			"UID":     ud["uid"],
-			"gid":     ud["gid"],
-			"GID":     ud["gid"],
-			"user":    ud["username"],
-			"USER":    ud["username"],
-		})
-		by = buf.Bytes()
+func (conf Conf) templateFile(str string) ([]byte, error) {
+	confPath, err := conf.pabs(conf.FileName)
+	if err != nil {
+		return nil, err
 	}
-	return
+	workdir, err := conf.pwd()
+	if err != nil {
+		return nil, err
+	}
+	ud := conf.getUserdataMap()
+	templ, err := template.New("conf").Parse(str)
+	if err != nil {
+		return nil, err
+	}
+	buf := &bytes.Buffer{}
+	// Execute errors are preserved for the caller to report.
+	if err := templ.Execute(buf, map[string]any{
+		"confdir": filepath.Dir(confPath),
+		"CONFDIR": filepath.Dir(confPath),
+		"SELFDIR": filepath.Dir(confPath),
+		"selfdir": filepath.Dir(confPath),
+		"workdir": workdir,
+		"WORKDIR": workdir,
+		"home":    ud["home"],
+		"HOME":    ud["home"],
+		"uid":     ud["uid"],
+		"UID":     ud["uid"],
+		"gid":     ud["gid"],
+		"GID":     ud["gid"],
+		"user":    ud["username"],
+		"USER":    ud["username"],
+	}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func (conf Conf) getUserdataMap() map[string]string {
@@ -49,20 +60,18 @@ func (conf Conf) getUserdataMap() map[string]string {
 	return m
 }
 
-func (conf Conf) pwd() string {
+func (conf Conf) pwd() (string, error) {
 	pwd, err := os.Getwd()
 	if err != nil {
-		fmt.Println(err)
-		os.Exit(1)
+		return "", fmt.Errorf("get working directory: %w", err)
 	}
-	return pwd
+	return pwd, nil
 }
 
-func (conf Conf) pabs(pathstring string) string {
+func (conf Conf) pabs(pathstring string) (string, error) {
 	r, err := filepath.Abs(pathstring)
 	if err != nil {
-		fmt.Printf("Unable to make absolute path. %s\n", err)
-		os.Exit(1)
+		return "", fmt.Errorf("make %q absolute: %w", pathstring, err)
 	}
-	return r
+	return r, nil
 }

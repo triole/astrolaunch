@@ -2,6 +2,8 @@ package geo
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,17 +19,25 @@ var zoneTables = []string{
 // FromTimezone returns a representative location for the system timezone.
 // It first resolves the timezone name and looks up its coordinates in the
 // system zone tables. If that fails, it derives longitude from the current
-// UTC offset and uses latitude 0.
-func FromTimezone() (lat, lon float64, source string) {
+// UTC offset and uses latitude 0. A non-nil error reports an unreadable zone
+// table while still returning the fallback location.
+func FromTimezone() (lat, lon float64, source string, err error) {
 	if name := systemTimezone(); name != "" {
+		var lookupErrs []error
 		for _, table := range zoneTables {
-			if lat, lon, ok := lookupZoneIn(table, name); ok {
-				return lat, lon, name
+			lat, lon, ok, lookupErr := lookupZoneIn(table, name)
+			if lookupErr != nil {
+				lookupErrs = append(lookupErrs, fmt.Errorf("%s: %w", table, lookupErr))
+				continue
+			}
+			if ok {
+				return lat, lon, name, nil
 			}
 		}
+		err = errors.Join(lookupErrs...)
 	}
 	_, offset := time.Now().Zone()
-	return 0, normalizeLon(float64(offset) / 3600 * 15), "UTC offset"
+	return 0, normalizeLon(float64(offset) / 3600 * 15), "UTC offset", err
 }
 
 func systemTimezone() string {
@@ -53,10 +63,13 @@ func systemTimezone() string {
 	return ""
 }
 
-func lookupZoneIn(path, name string) (lat, lon float64, ok bool) {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, 0, false
+func lookupZoneIn(path, name string) (lat, lon float64, ok bool, err error) {
+	f, openErr := os.Open(path)
+	if openErr != nil {
+		if os.IsNotExist(openErr) {
+			return 0, 0, false, nil
+		}
+		return 0, 0, false, openErr
 	}
 	defer f.Close()
 
@@ -70,9 +83,13 @@ func lookupZoneIn(path, name string) (lat, lon float64, ok bool) {
 		if len(fields) < 3 || fields[2] != name {
 			continue
 		}
-		return parseISO6709(fields[1])
+		lat, lon, ok = parseISO6709(fields[1])
+		return lat, lon, ok, nil
 	}
-	return 0, 0, false
+	if err := scanner.Err(); err != nil {
+		return 0, 0, false, err
+	}
+	return 0, 0, false, nil
 }
 
 // parseISO6709 parses a zone.tab coordinate such as +5230+01322 or

@@ -24,15 +24,16 @@ func (conf Conf) find(basedir string, rxFilter string) (filelist []string, err e
 	if err != nil {
 		return filelist, fmt.Errorf("invalid file filter %q: %w", rxFilter, err)
 	}
-	err = filepath.Walk(basedir, func(path string, f os.FileInfo, err error) error {
+	err = filepath.Walk(basedir, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return fmt.Errorf("access %q: %w", path, walkErr)
+		}
 		if rxf.MatchString(filepath.Base(path)) {
-			inf, err := os.Stat(path)
-			if err == nil {
-				if !inf.IsDir() {
-					filelist = append(filelist, path)
-				}
-			} else {
-				conf.Lg.Warn("stat file failed", map[string]any{"path": path, "error": err})
+			if info == nil {
+				return fmt.Errorf("stat %q: missing file info", path)
+			}
+			if !info.IsDir() {
+				filelist = append(filelist, path)
 			}
 		}
 		return nil

@@ -56,7 +56,13 @@ func main() {
 		locationSet = true
 	}
 	if !locationSet && cnf.Content.Location.Lat == 0 && cnf.Content.Location.Lon == 0 {
-		lat, lon, source := geo.FromTimezone()
+		lat, lon, source, tzErr := geo.FromTimezone()
+		if tzErr != nil {
+			lg.Warn(
+				"zone table lookup failed, using UTC offset",
+				map[string]any{"error": tzErr},
+			)
+		}
 		cnf.Content.Location.Lat = lat
 		cnf.Content.Location.Lon = lon
 		lg.Info(
