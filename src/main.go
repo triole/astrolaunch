@@ -77,6 +77,9 @@ func main() {
 
 	switch cli.Action {
 	case "calc":
+		if err := validateCalcRange(cli.Calc.Range); err != nil {
+			lg.Fatal("invalid range", map[string]any{"error": err, "value": cli.Calc.Range})
+		}
 		var add int
 		var res []calc.Calc
 		if cli.Calc.Date != "" {
@@ -340,6 +343,13 @@ func validateExecEvents(events []string) error {
 		if _, _, err := calc.ParseSelector(event); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func validateCalcRange(value int) error {
+	if value < 0 {
+		return errors.New("range must not be negative")
 	}
 	return nil
 }

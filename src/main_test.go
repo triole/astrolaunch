@@ -219,3 +219,14 @@ func TestGetUserdataMapFallsBackOnLookupFailure(t *testing.T) {
 		t.Fatal("fallback unexpectedly contains a user id")
 	}
 }
+
+func TestValidateCalcRange(t *testing.T) {
+	for _, value := range []int{0, 1, 30} {
+		if err := validateCalcRange(value); err != nil {
+			t.Fatalf("validateCalcRange(%d) error: %v", value, err)
+		}
+	}
+	if err := validateCalcRange(-1); err == nil {
+		t.Fatal("validateCalcRange(-1) succeeded, want error")
+	}
+}
