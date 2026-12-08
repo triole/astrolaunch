@@ -587,16 +587,6 @@ func (l *Logger) shows(msg Level) bool {
 	return msg >= l.level
 }
 
-// Enabled reports whether a normal record of the given severity would be
-// written. A closed logger, or one without an output, reports false. Fatal is
-// not covered: it always attempts to report through the notice stream, even
-// after Close.
-func (l *Logger) Enabled(level Level) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return !l.closed && l.out != nil && l.shows(level)
-}
-
 // SetOutput redirects log output, mainly for tests. The logger keeps ownership
 // of a file opened by NewLogger: Close still syncs and closes that file, while a
 // writer installed here is not closed. Colors and layout are re-detected. A

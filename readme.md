@@ -104,13 +104,13 @@ Usage: astrolaunch <command> [flags]
 launch commands at sun rise, sun dawn or other astro related times
 
 Flags:
-  -h, --help                      Show context-sensitive help.
-      --log-file="/dev/stdout"    log file
-      --log-level="info"          log level
-      --log-color="auto"          when to use colors: auto, always, never
-      --log-json                  enable json log, instead of text one
-  -n, --dry-run                   dry run, do not execute child commands
-  -t, --exec-timeout="120s"       timeout for each executed command
+  -h, --help                   Show context-sensitive help.
+      --log-file=LOG-FILE      log file, defaults to /dev/stdout
+      --log-level="info"       log level
+      --log-color="auto"       when to use colors: auto, always, never
+      --log-json               enable json log, instead of text one
+  -n, --dry-run                dry run, do not execute child commands
+  -t, --exec-timeout="120s"    timeout for each executed command
 
 Commands:
   calc       print astro calculation for a certain date

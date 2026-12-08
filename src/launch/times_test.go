@@ -50,7 +50,7 @@ func TestCalcRangeDiff(t *testing.T) {
 }
 
 func assertCalcRangeDiff(t1, t2 time.Time, r1, r2 time.Duration, exp bool, t *testing.T) {
-	la := new()
+	la := testLaunch(t)
 	diff, match := la.calcRangeDiff(t1, t2, r1, r2)
 	if match != exp {
 		t.Errorf(

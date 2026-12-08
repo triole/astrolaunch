@@ -47,10 +47,9 @@ func (la Launch) Run() (programExitCode int) {
 			continue
 		}
 
-		op.AtTime = outcome.Best.At
 		if outcome.Matched {
 			la.Lg.Info("exec operation", la.printOpStatus(op, outcome))
-			_, exitcode, execErr := la.execute(op.Exec)
+			exitcode, execErr := la.execute(op.Exec)
 			if execErr != nil && exitcode == 0 {
 				exitcode = 1
 			}
@@ -65,15 +64,14 @@ func (la Launch) Run() (programExitCode int) {
 }
 
 func (la Launch) printOpStatus(op conf.Operation, outcome operationOutcome) map[string]any {
-	selectors := op.Selectors()
 	fields := map[string]any{
-		"name": op.Name, "at_str": strings.Join(selectors, ","),
-		"at_time": op.AtTime,
+		"name": op.Name, "at_str": strings.Join(op.Events, ","),
+		"at_time": outcome.Best.At,
 		"lat":     la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
 		"exec": op.Exec, "range": op.Range,
 		"diff": outcome.Best.Diff, "fits": outcome.Matched,
 	}
-	if len(selectors) > 1 {
+	if len(op.Events) > 1 {
 		events := make(map[string]any, len(outcome.Statuses))
 		for _, status := range outcome.Statuses {
 			if status.Err != nil {

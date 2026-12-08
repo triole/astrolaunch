@@ -896,34 +896,6 @@ func TestFatalAfterCloseStillReports(t *testing.T) {
 	}
 }
 
-func TestEnabled(t *testing.T) {
-	info, err := NewLogger("info", "", false, "never")
-	if err != nil {
-		t.Fatalf("NewLogger: %v", err)
-	}
-	if info.Enabled(DebugLevel) {
-		t.Fatal("debug enabled at info")
-	}
-	if !info.Enabled(InfoLevel) || !info.Enabled(ErrorLevel) || !info.Enabled(FatalLevel) {
-		t.Fatal("enabled level reported as disabled")
-	}
-
-	debug, err := NewLogger("debug", "", false, "never")
-	if err != nil {
-		t.Fatalf("NewLogger: %v", err)
-	}
-	if !debug.Enabled(DebugLevel) {
-		t.Fatal("debug disabled at debug")
-	}
-
-	if err := info.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if info.Enabled(ErrorLevel) {
-		t.Fatal("closed logger reported an enabled level")
-	}
-}
-
 func TestSetOutputRecomputesColors(t *testing.T) {
 	lg := &Logger{level: InfoLevel, colors: true, colorMode: "auto", format: "%-14s %s %-32s %s"}
 	var buf strings.Builder

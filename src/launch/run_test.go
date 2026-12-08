@@ -9,23 +9,22 @@ import (
 
 func TestRunFailsOnEventResolutionError(t *testing.T) {
 	tests := []struct {
-		name string
-		at   string
-		sun  map[string]time.Time
+		name   string
+		events []string
+		sun    map[string]time.Time
 	}{
 		{
-			name: "unavailable event",
-			at:   "sun.rise",
-			sun:  map[string]time.Time{"rise": {}},
+			name:   "unavailable event",
+			events: []string{"sun.rise"},
+			sun:    map[string]time.Time{"rise": {}},
 		},
 		{
-			name: "unknown event",
-			at:   "sun.nope",
-			sun:  map[string]time.Time{},
+			name:   "unknown event",
+			events: []string{"sun.nope"},
+			sun:    map[string]time.Time{},
 		},
 		{
 			name: "empty selector",
-			at:   "",
 			sun:  map[string]time.Time{},
 		},
 	}
@@ -35,10 +34,10 @@ func TestRunFailsOnEventResolutionError(t *testing.T) {
 			la := Launch{
 				Conf: conf.Conf{Content: conf.ConfContent{
 					Operations: []conf.Operation{{
-						Name:  "op",
-						At:    tc.at,
-						Range: conf.Range{Pre: "1m", Post: "1m"},
-						Exec:  [][]string{{"echo", "x"}},
+						Name:   "op",
+						Events: tc.events,
+						Range:  conf.Range{Pre: "1m", Post: "1m"},
+						Exec:   [][]string{{"echo", "x"}},
 					}},
 				}},
 				Calc: calc.Calc{Sun: tc.sun},
@@ -59,10 +58,10 @@ func TestRunRefreshesCalcWhenReady(t *testing.T) {
 			DryRun: true,
 			Content: conf.ConfContent{
 				Operations: []conf.Operation{{
-					Name:  "solar noon",
-					At:    "sun.solar_noon",
-					Range: conf.Range{Pre: "48h", Post: "48h"},
-					Exec:  [][]string{{"echo", "x"}},
+					Name:   "solar noon",
+					Events: []string{"sun.solar_noon"},
+					Range:  conf.Range{Pre: "48h", Post: "48h"},
+					Exec:   [][]string{{"echo", "x"}},
 				}},
 			},
 		},
@@ -80,10 +79,10 @@ func TestRunFailsOnInvalidRange(t *testing.T) {
 	la := Launch{
 		Conf: conf.Conf{Content: conf.ConfContent{
 			Operations: []conf.Operation{{
-				Name:  "invalid range",
-				At:    "sun.dawn",
-				Range: conf.Range{Pre: "nope", Post: "1m"},
-				Exec:  [][]string{{"echo", "x"}},
+				Name:   "invalid range",
+				Events: []string{"sun.dawn"},
+				Range:  conf.Range{Pre: "nope", Post: "1m"},
+				Exec:   [][]string{{"echo", "x"}},
 			}},
 		}},
 		Calc: calc.Calc{Sun: map[string]time.Time{"dawn": time.Now()}},

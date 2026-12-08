@@ -16,15 +16,22 @@ var (
 	appMainversion = "0.1"
 )
 
-var cli struct {
-	Action          string `kong:"-"`
-	LogFileExplicit bool   `kong:"-"`
-	LogFile         string `help:"log file" default:"/dev/stdout"`
-	LogLevel        string `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
-	LogColor        string `help:"when to use colors: auto, always, never" default:"auto" enum:"auto,always,never"`
-	LogJSON         bool   `help:"enable json log, instead of text one"`
-	DryRun          bool   `help:"dry run, do not execute child commands" short:"n"`
-	ExecTimeout     string `help:"timeout for each executed command" short:"t" default:"120s"`
+// defaultLogFile is the log destination used when --log-file is not supplied.
+const defaultLogFile = "/dev/stdout"
+
+// cliOptions holds the parsed command line. LogFile is a pointer so an absent
+// flag stays nil instead of being filled with a default: the logger and the log
+// routing need to tell "user asked for this destination" from "nothing given".
+// kong applies default tags to pointers as well, which is why the default lives
+// in defaultLogFile instead of a tag.
+type cliOptions struct {
+	Action      string  `kong:"-"`
+	LogFile     *string `help:"log file, defaults to /dev/stdout"`
+	LogLevel    string  `help:"log level" default:"info" enum:"trace,debug,info,warn,error,fatal"`
+	LogColor    string  `help:"when to use colors: auto, always, never" default:"auto" enum:"auto,always,never"`
+	LogJSON     bool    `help:"enable json log, instead of text one"`
+	DryRun      bool    `help:"dry run, do not execute child commands" short:"n"`
+	ExecTimeout string  `help:"timeout for each executed command" short:"t" default:"120s"`
 
 	Calc struct {
 		Date     string `help:"print astro calculation for a certain date, format: YYYYMMDD" short:"d"`
@@ -49,6 +56,16 @@ var cli struct {
 	Version struct{} `cmd:"" help:"display version"`
 }
 
+var cli cliOptions
+
+// logFile returns the effective log destination.
+func (c cliOptions) logFile() string {
+	if c.LogFile == nil {
+		return defaultLogFile
+	}
+	return *c.LogFile
+}
+
 func parseArgs() {
 	ctx := kong.Parse(&cli,
 		kong.Name(appName),
@@ -59,10 +76,7 @@ func parseArgs() {
 			Summary: true,
 		}),
 	)
-	_ = ctx.Run()
-	// ctx.FatalIfErrorf(err)
 	cli.Action = strings.Split(ctx.Command(), " ")[0]
-	cli.LogFileExplicit = hasLogFileFlag(ctx.Args)
 	if cli.Action == "version" {
 		printBuildTags(BUILDTAGS)
 		os.Exit(0)

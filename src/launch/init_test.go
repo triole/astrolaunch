@@ -6,6 +6,13 @@ import (
 	"time"
 )
 
+// testLaunch returns a quiet Launch carrying the production defaults but no
+// astro data, so tests never refresh a fixture Calc.
+func testLaunch(t *testing.T) Launch {
+	t.Helper()
+	return Launch{Lg: testLogger(t), Timeout: defaultExecTimeout, MaxWait: defaultMaxWait}
+}
+
 func TestRefreshCalcAtReinitializesWhenReady(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	initial := calc.Init(now.Add(-24*time.Hour), 51.5, -0.1)

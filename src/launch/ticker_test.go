@@ -25,9 +25,9 @@ func TestRunTickerTimesOut(t *testing.T) {
 	}
 
 	code := la.runTicker(conf.Operation{
-		Name:  "test",
-		At:    "sun.dawn",
-		Range: conf.Range{Pre: "1m", Post: "1m"},
+		Name:   "test",
+		Events: []string{"sun.dawn"},
+		Range:  conf.Range{Pre: "1m", Post: "1m"},
 	})
 	if code != 1 {
 		t.Fatalf("runTicker() = %d, want 1 on timeout", code)
@@ -49,9 +49,9 @@ func TestRunTickerRunsImmediatelyWhenFits(t *testing.T) {
 	}
 
 	code := la.runTicker(conf.Operation{
-		Name:  "test",
-		At:    "sun.dawn",
-		Range: conf.Range{Pre: "1m", Post: "1m"},
+		Name:   "test",
+		Events: []string{"sun.dawn"},
+		Range:  conf.Range{Pre: "1m", Post: "1m"},
 	})
 	if code != 0 {
 		t.Fatalf("runTicker() = %d, want 0 when the event already fits", code)
@@ -77,9 +77,9 @@ func TestRunTickerWaitsOnUnavailableEvent(t *testing.T) {
 
 	start := time.Now()
 	code := la.runTicker(conf.Operation{
-		Name:  "test",
-		At:    "sun.rise",
-		Range: conf.Range{Pre: "1m", Post: "1m"},
+		Name:   "test",
+		Events: []string{"sun.rise"},
+		Range:  conf.Range{Pre: "1m", Post: "1m"},
 	})
 	elapsed := time.Since(start)
 	if code != 1 {
@@ -99,9 +99,9 @@ func TestRunTickerRunsImmediatelyWithCalcReady(t *testing.T) {
 	}
 
 	code := la.runTicker(conf.Operation{
-		Name:  "solar noon",
-		At:    "sun.solar_noon",
-		Range: conf.Range{Pre: "48h", Post: "48h"},
+		Name:   "solar noon",
+		Events: []string{"sun.solar_noon"},
+		Range:  conf.Range{Pre: "48h", Post: "48h"},
 	})
 	if code != 0 {
 		t.Fatalf("runTicker() = %d, want 0", code)
@@ -116,9 +116,9 @@ func TestRunTickerFailsOnInvalidRange(t *testing.T) {
 	}
 
 	code := la.runTicker(conf.Operation{
-		Name:  "invalid range",
-		At:    "sun.dawn",
-		Range: conf.Range{Pre: "nope", Post: "1m"},
+		Name:   "invalid range",
+		Events: []string{"sun.dawn"},
+		Range:  conf.Range{Pre: "nope", Post: "1m"},
 	})
 	if code != 1 {
 		t.Fatalf("runTicker() = %d, want 1 for an invalid range", code)

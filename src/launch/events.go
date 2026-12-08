@@ -33,7 +33,7 @@ type operationOutcome struct {
 func (la Launch) evaluateOperation(
 	op conf.Operation, pre, post time.Duration,
 ) operationOutcome {
-	selectors := op.Selectors()
+	selectors := op.Events
 	if len(selectors) == 0 {
 		return operationOutcome{Err: errors.New("operation defines no event")}
 	}

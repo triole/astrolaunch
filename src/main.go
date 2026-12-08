@@ -21,7 +21,7 @@ import (
 
 func main() {
 	parseArgs()
-	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.LogFile, cli.LogJSON, cli.LogColor)
+	lg, lgErr := logger.NewLogger(cli.LogLevel, cli.logFile(), cli.LogJSON, cli.LogColor)
 	if lgErr != nil {
 		fmt.Fprintf(os.Stderr, "can not initialize logger: %v\n", lgErr)
 		os.Exit(1)
@@ -251,36 +251,15 @@ func pprint(i any) error {
 }
 
 // routeDataLogs keeps stdout for command output when calc or list is writing
-// machine-readable data. A non-stdout log destination is still honored.
-// hasLogFileFlag reports whether --log-file was supplied. It skips values
-// consumed by --cmd/-x so a command argument cannot be mistaken for a flag.
-func hasLogFileFlag(args []string) bool {
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "--cmd" || arg == "-x":
-			i++
-			continue
-		case strings.HasPrefix(arg, "--cmd=") || strings.HasPrefix(arg, "-x="):
-			continue
-		case arg == "--log-file" || strings.HasPrefix(arg, "--log-file="):
-			return true
-		}
-	}
-	return false
-}
-
+// machine-readable data. A log destination the user asked for is still honored.
 func routeDataLogs(lg *logger.Logger) {
 	if cli.Action != "calc" && cli.Action != "list" {
 		return
 	}
-	if cli.LogFileExplicit {
+	if cli.LogFile != nil {
 		return
 	}
-	switch cli.LogFile {
-	case "", "-", "stdout", "/dev/stdout":
-		lg.SetOutput(os.Stderr)
-	}
+	lg.SetOutput(os.Stderr)
 }
 
 func printEventKeys(prefix string, events map[string]time.Time) {

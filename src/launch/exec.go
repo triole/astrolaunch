@@ -47,13 +47,14 @@ func (b *cappedBuffer) Truncated() bool {
 	return b.truncated
 }
 
-func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err error) {
+// execute runs every command of an operation and reports the first failure and
+// the first non-zero exit code.
+func (la Launch) execute(cmds [][]string) (exitcode int, err error) {
 	for _, cmdArr := range cmds {
 		if la.Conf.DryRun {
 			continue
 		}
-		out, code, cmdErr := la.runCmd(cmdArr)
-		output = out
+		code, cmdErr := la.runCmd(cmdArr)
 		if cmdErr != nil && err == nil {
 			err = cmdErr
 		}
@@ -64,7 +65,7 @@ func (la Launch) execute(cmds [][]string) (output []byte, exitcode int, err erro
 	return
 }
 
-func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
+func (la Launch) runCmd(cmdArr []string) (int, error) {
 	var err error
 	var exitcode int
 	stdBuffer := cappedBuffer{limit: maxCapturedOutput}
@@ -110,5 +111,5 @@ func (la Launch) runCmd(cmdArr []string) ([]byte, int, error) {
 	} else {
 		la.Lg.Debug("exec successful", fields)
 	}
-	return by, exitcode, err
+	return exitcode, err
 }

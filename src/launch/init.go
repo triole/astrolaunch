@@ -29,13 +29,6 @@ func Init(conf conf.Conf, calc calc.Calc, lg *logger.Logger) (la Launch) {
 	}
 }
 
-func new() (la Launch) {
-	la.Lg, _ = logger.NewLogger("info", "", false, "auto")
-	la.Timeout = defaultExecTimeout
-	la.MaxWait = defaultMaxWait
-	return
-}
-
 // refreshCalc updates the current time and reinitializes the astro data when
 // the launch has a usable Calc. This lets long waits cross date boundaries.
 func (la *Launch) refreshCalc() {

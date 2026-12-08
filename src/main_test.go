@@ -183,48 +183,46 @@ func TestPprintReturnsMarshalErrors(t *testing.T) {
 }
 
 func TestCalcExplicitStdoutLog(t *testing.T) {
-	if os.Getenv("ASTROLAUNCH_CALC_EXPLICIT_HELPER") == "1" {
+	const helperEnv = "ASTROLAUNCH_CALC_EXPLICIT_HELPER"
+	if value := os.Getenv(helperEnv); value != "" {
 		os.Args = []string{
-			"astrolaunch", "calc", "--log-file=/dev/stdout", "-d", "20241112",
+			"astrolaunch", "calc", "--log-file=" + value, "-d", "20241112",
 		}
 		main()
 		os.Exit(0)
 	}
 
-	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcExplicitStdoutLog$")
-	cmd.Env = append(os.Environ(), "ASTROLAUNCH_CALC_EXPLICIT_HELPER=1")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
-	}
-	text := string(out)
-	if !strings.Contains(text, "no location given") {
-		t.Fatalf("explicit stdout log missing:\n%s", out)
-	}
-	if !strings.Contains(text, `"time"`) {
-		t.Fatalf("calc JSON missing from stdout:\n%s", out)
-	}
-	if stderr.Len() != 0 {
-		t.Fatalf("stderr = %q, want empty", stderr.String())
+	for _, value := range []string{"/dev/stdout", "-", "stdout"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCalcExplicitStdoutLog$")
+		cmd.Env = append(os.Environ(), helperEnv+"="+value)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("--log-file=%s helper failed: %v\n%s", value, err, stderr.String())
+		}
+		text := string(out)
+		if !strings.Contains(text, "no location given") {
+			t.Fatalf("--log-file=%s: explicit stdout log missing:\n%s", value, out)
+		}
+		if !strings.Contains(text, `"time"`) {
+			t.Fatalf("--log-file=%s: calc JSON missing from stdout:\n%s", value, out)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("--log-file=%s: stderr = %q, want empty", value, stderr.String())
+		}
 	}
 }
 
-func TestHasLogFileFlag(t *testing.T) {
-	tests := []struct {
-		args []string
-		want bool
-	}{
-		{args: []string{"calc"}, want: false},
-		{args: []string{"calc", "--log-file", "stdout"}, want: true},
-		{args: []string{"calc", "--log-file=/dev/stdout"}, want: true},
-		{args: []string{"exec", "--cmd", "--log-file"}, want: false},
-		{args: []string{"exec", "--cmd=--log-file"}, want: false},
+func TestLogFileDefault(t *testing.T) {
+	var c cliOptions
+	if got := c.logFile(); got != defaultLogFile {
+		t.Fatalf("logFile() = %q, want %q", got, defaultLogFile)
 	}
-	for _, tc := range tests {
-		if got := hasLogFileFlag(tc.args); got != tc.want {
-			t.Fatalf("hasLogFileFlag(%q) = %v, want %v", tc.args, got, tc.want)
-		}
+
+	explicit := "-"
+	c.LogFile = &explicit
+	if got := c.logFile(); got != explicit {
+		t.Fatalf("logFile() = %q, want %q", got, explicit)
 	}
 }

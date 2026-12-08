@@ -23,26 +23,12 @@ type ConfContent struct {
 }
 
 type Operation struct {
-	Name   string
-	At     string
-	AtTime time.Time
-	// Events holds the selectors for an operation. Exec operations use several
-	// events; At remains available for callers that construct a single-event
-	// operation directly.
+	Name string
+	// Events holds the astro event selectors the operation triggers on. Exec
+	// operations carry several; the command runs once when any of them matches.
 	Events []string
 	Range  Range
 	Exec   [][]string
-}
-
-// Selectors returns the astro events the operation triggers on.
-func (op Operation) Selectors() []string {
-	if len(op.Events) > 0 {
-		return op.Events
-	}
-	if op.At == "" {
-		return nil
-	}
-	return []string{op.At}
 }
 
 type Range struct {

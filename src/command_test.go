@@ -125,7 +125,7 @@ func TestExecOperations(t *testing.T) {
 		t.Fatalf("unexpected names: %q, %q", ops[0].Name, ops[1].Name)
 	}
 	for _, op := range ops {
-		selectors := op.Selectors()
+		selectors := op.Events
 		if len(selectors) != 1 || selectors[0] != "sun.dawn" {
 			t.Fatalf("operation %q events = %v", op.Name, selectors)
 		}
@@ -154,8 +154,8 @@ func TestExecOperationsMultipleEvents(t *testing.T) {
 		t.Fatalf("execOperations error: %v", err)
 	}
 	for _, op := range ops {
-		if !slices.Equal(op.Selectors(), []string{"sun.dawn", "sun.dusk"}) {
-			t.Fatalf("operation %q events = %v", op.Name, op.Selectors())
+		if !slices.Equal(op.Events, []string{"sun.dawn", "sun.dusk"}) {
+			t.Fatalf("operation %q events = %v", op.Name, op.Events)
 		}
 	}
 }

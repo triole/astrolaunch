@@ -21,40 +21,6 @@ func TestValidateRange(t *testing.T) {
 	}
 }
 
-func TestOperationSelectors(t *testing.T) {
-	tests := []struct {
-		name string
-		op   Operation
-		want []string
-	}{
-		{name: "at", op: Operation{At: "sun.dawn"}, want: []string{"sun.dawn"}},
-		{
-			name: "events",
-			op:   Operation{Events: []string{"sun.dawn", "sun.dusk"}},
-			want: []string{"sun.dawn", "sun.dusk"},
-		},
-		{
-			name: "events win over at",
-			op:   Operation{At: "sun.dawn", Events: []string{"sun.dusk"}},
-			want: []string{"sun.dusk"},
-		},
-		{name: "empty"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := tc.op.Selectors()
-			if len(got) != len(tc.want) {
-				t.Fatalf("Selectors() = %v, want %v", got, tc.want)
-			}
-			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Fatalf("Selectors() = %v, want %v", got, tc.want)
-				}
-			}
-		})
-	}
-}
-
 func TestValidateLocation(t *testing.T) {
 	valid := []struct {
 		lat, lon float64
