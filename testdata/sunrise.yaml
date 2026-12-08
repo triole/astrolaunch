@@ -1,0 +1,9 @@
+---
+name: sunrise off
+events:
+  - sun.rise
+range:
+  pre: 2m
+  post: 1h
+exec:
+  - ["echo", "good morning"]
