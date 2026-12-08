@@ -90,3 +90,28 @@ func TestInitLocalizesMoonTimes(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalDateUsesLocationLongitude(t *testing.T) {
+	now := time.Date(2024, 6, 2, 1, 0, 0, 0, time.UTC)
+	date := LocalDate(now, -74)
+	if got := date.Format("2006-01-02"); got != "2024-06-01" {
+		t.Fatalf("LocalDate = %s, want 2024-06-01", got)
+	}
+}
+
+func TestInitAtUsesDateButKeepsTimestamp(t *testing.T) {
+	now := time.Date(2024, 6, 2, 1, 0, 0, 0, time.UTC)
+	date := LocalDate(now, -74)
+	c := InitAt(now, date, 40.7, -74)
+
+	if !c.Time.Time.Equal(now) {
+		t.Fatalf("Calc time = %s, want %s", c.Time.Time, now)
+	}
+	noon, err := c.GetTime("sun.solar_noon")
+	if err != nil {
+		t.Fatalf("GetTime(sun.solar_noon): %v", err)
+	}
+	if got := noon.UTC().Format("2006-01-02"); got != "2024-06-01" {
+		t.Fatalf("solar noon date = %s, want 2024-06-01", got)
+	}
+}

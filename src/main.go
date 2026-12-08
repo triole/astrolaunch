@@ -70,9 +70,7 @@ func main() {
 			map[string]any{"lat": lat, "lon": lon, "source": source},
 		)
 	}
-	clc := calc.Init(
-		cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
-	)
+	clc := calcForNow(cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon)
 
 	switch cli.Action {
 	case "calc":
@@ -81,7 +79,8 @@ func main() {
 		}
 		var add int
 		var res []calc.Calc
-		if cli.Calc.Date != "" {
+		dateGiven := cli.Calc.Date != ""
+		if dateGiven {
 			tim, err := time.Parse("20060102", cli.Calc.Date)
 			if err != nil {
 				lg.Fatal(
@@ -97,9 +96,15 @@ func main() {
 				add = 0
 			}
 			cnf.SetNow(cnf.Now.Local.AddDate(0, 0, add))
-			clc = calc.Init(
-				cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
-			)
+			if dateGiven {
+				clc = calc.Init(
+					cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
+				)
+			} else {
+				clc = calcForNow(
+					cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
+				)
+			}
 			res = append(res, clc)
 		}
 		if cli.Calc.Range == 0 {
@@ -341,6 +346,12 @@ func validateExecEvents(events []string) error {
 		}
 	}
 	return nil
+}
+
+// calcForNow calculates events for the location-local calendar date of now,
+// while keeping now as the timestamp in the result.
+func calcForNow(now time.Time, lat, lon float64) calc.Calc {
+	return calc.InitAt(now, calc.LocalDate(now, lon), lat, lon)
 }
 
 func validateCalcRange(value int) error {

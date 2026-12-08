@@ -47,5 +47,9 @@ func (la *Launch) refreshCalcAt(now time.Time) {
 	if !la.CalcReady {
 		return
 	}
-	la.Calc = calc.Init(la.Conf.Now.Local, la.Calc.Location.Lat, la.Calc.Location.Lon)
+	localNow := la.Conf.Now.Local
+	la.Calc = calc.InitAt(
+		localNow, calc.LocalDate(localNow, la.Calc.Location.Lon),
+		la.Calc.Location.Lat, la.Calc.Location.Lon,
+	)
 }
