@@ -49,3 +49,32 @@ func TestParseSelectorCoversGeneratedKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestInitUsesRequestedCalendarDay(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		lat  float64
+		lon  float64
+	}{
+		{name: "london", lat: 51.5, lon: -0.128},
+		{name: "new york", lat: 40.7, lon: -74.0},
+		{name: "berlin", lat: 52.52, lon: 13.4},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Init(date, tc.lat, tc.lon)
+			offset := time.Duration(tc.lon / 15 * float64(time.Hour))
+			for _, selector := range []string{"sun.rise", "sun.set", "sun.solar_noon"} {
+				tim, err := c.GetTime(selector)
+				if err != nil {
+					t.Fatalf("GetTime(%q) error: %v", selector, err)
+				}
+				got := tim.UTC().Add(offset).Format("2006-01-02")
+				if got != "2024-06-01" {
+					t.Fatalf("%s %s = %s, want 2024-06-01", tc.name, selector, got)
+				}
+			}
+		})
+	}
+}

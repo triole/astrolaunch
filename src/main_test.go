@@ -4,8 +4,11 @@ import (
 	"astrolaunch/src/logger"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -108,5 +111,58 @@ func TestReportCloseTextEscapesNewlines(t *testing.T) {
 	}
 	if !strings.Contains(got, `boom\nfake`) {
 		t.Fatalf("close report not escaped: %q", got)
+	}
+}
+
+func TestListDoesNotExecuteInlineOperations(t *testing.T) {
+	if os.Getenv("ASTROLAUNCH_LIST_HELPER") == "1" {
+		os.Args = []string{
+			"astrolaunch", "list", "-c", os.Getenv("ASTROLAUNCH_LIST_CONF"),
+		}
+		main()
+		os.Exit(0)
+	}
+
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	confPath := filepath.Join(dir, "conf.yaml")
+	conf := fmt.Sprintf(`location:
+  lat: 51.5
+  lon: -0.1
+operations:
+  - name: inline
+    at: sun.solar_noon
+    range:
+      pre: 48h
+      post: 48h
+    exec:
+      - ["sh", "-c", "printf x > %s"]
+`, marker)
+	if err := os.WriteFile(confPath, []byte(conf), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestListDoesNotExecuteInlineOperations$")
+	cmd.Env = append(os.Environ(),
+		"ASTROLAUNCH_LIST_HELPER=1",
+		"ASTROLAUNCH_LIST_CONF="+confPath,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("list helper failed: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatalf("list executed an inline operation:\n%s", out)
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("stat marker: %v", err)
+	}
+	text := string(out)
+	for _, want := range []string{"sun.solar_noon", "moon.rise"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("list output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(text, "done") {
+		t.Fatalf("list emitted a done log record:\n%s", out)
 	}
 }

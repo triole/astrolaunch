@@ -65,7 +65,7 @@ func main() {
 		)
 	}
 	clc := calc.Init(
-		cnf.Now.UTC, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
+		cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
 	)
 
 	switch cli.Action {
@@ -89,7 +89,7 @@ func main() {
 			}
 			cnf.SetNow(cnf.Now.Local.AddDate(0, 0, add))
 			clc = calc.Init(
-				cnf.Now.UTC, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
+				cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
 			)
 			res = append(res, clc)
 		}
@@ -123,6 +123,8 @@ func main() {
 	case "list":
 		printEventKeys("sun", clc.Sun)
 		printEventKeys("moon", clc.Moon)
+		closeLogger(lg)
+		os.Exit(0)
 	case "ops":
 		cnf.ReadOps()
 		lg.Info(
