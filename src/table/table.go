@@ -18,12 +18,12 @@ type event struct {
 
 // Render returns one calculation as a table sorted by occurrence. Sun, moon and
 // season events share one table, so upcoming season instants follow the daily
-// events. The calculation timestamp supplies the header date.
+// events. The calculation day supplies the header date, matching the graph.
 func Render(c calc.Calc) string {
 	events := collect(c)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "astro event times %s\n", c.Time.Time.Format("2006-01-02"))
+	fmt.Fprintf(&b, "astro event times %s\n", c.DayLabel())
 	if len(events) == 0 {
 		b.WriteString("no events for this date\n")
 		return b.String()

@@ -56,7 +56,7 @@ func render(c calc.Calc, requested []string, width int) string {
 	unavailable := unavailableEvents(c, requested)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "astro event times %s\n", start.Format("2006-01-02"))
+	fmt.Fprintf(&b, "astro event times %s\n", c.DayLabel())
 	writeNextTable(&b, nextEvents(c, start, end), zone)
 	if len(events) == 0 {
 		b.WriteString("no daily events for this date\n")

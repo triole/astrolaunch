@@ -36,6 +36,17 @@ func (c Calc) DayWindow() (start, end time.Time) {
 	return c.dayStart, c.dayStart.Add(24 * time.Hour)
 }
 
+// DayLabel returns the calendar date of the day the calculation describes. A
+// Calc built by hand falls back to its timestamp. It is the header shared by
+// the table and graph renderers.
+func (c Calc) DayLabel() string {
+	start, _ := c.DayWindow()
+	if start.IsZero() {
+		start = c.Time.Time
+	}
+	return start.Format("2006-01-02")
+}
+
 type tTime struct {
 	Time time.Time `json:"time" toml:"time" yaml:"time"`
 	// TZ   string    `json:"tz" toml:"tz" yaml:"tz"`

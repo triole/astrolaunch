@@ -24,6 +24,18 @@ func testCalc() calc.Calc {
 	return c
 }
 
+func TestRenderHeaderUsesCalculationDay(t *testing.T) {
+	now := time.Date(2026, 12, 9, 18, 0, 0, 0, time.UTC)
+	date := calc.LocalDate(now, 139.6503)
+	c := calc.InitAt(now, date, 35.6762, 139.6503)
+
+	out := RenderWidth(c, nil, DefaultWidth)
+	want := "astro event times " + date.Format("2006-01-02") + "\n"
+	if !strings.HasPrefix(out, want) {
+		t.Fatalf("header = %q, want prefix %q", out, want)
+	}
+}
+
 func TestRenderMarksEveryEvent(t *testing.T) {
 	out := RenderWidth(testCalc(), testSelectors, DefaultWidth)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
