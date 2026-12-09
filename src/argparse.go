@@ -48,7 +48,7 @@ type cliOptions struct {
 		Post        string   `help:"post range" short:"q" default:"5m"`
 		Wait        bool     `help:"wait until the astro event window is reached" short:"w"`
 		Max         string   `help:"maximum time to wait with -w" default:"6h"`
-		ExecTimeout string   `help:"timeout for each executed command" short:"t" default:"120s"`
+		ExecTimeout string   `help:"timeout for each executed command" short:"t" default:"300s"`
 		Force       bool     `help:"run commands even if the event condition does not match" short:"f"`
 	} `cmd:"" help:"execute given commands, if event trigger matches, exit if not"`
 
