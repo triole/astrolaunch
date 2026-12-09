@@ -2,6 +2,7 @@ package calc
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -33,6 +34,8 @@ type nextEventCacheValue struct {
 	from time.Time
 }
 
+const maxCachedNextEvents = 4096
+
 var nextEventCache struct {
 	sync.Mutex
 	values map[string]nextEventCacheValue
@@ -55,6 +58,12 @@ func loadCachedNext(key string, now time.Time) (time.Time, bool) {
 func storeCachedNext(key string, now, at time.Time) {
 	nextEventCache.Lock()
 	defer nextEventCache.Unlock()
+	if _, exists := nextEventCache.values[key]; !exists && len(nextEventCache.values) >= maxCachedNextEvents {
+		for victim := range nextEventCache.values {
+			delete(nextEventCache.values, victim)
+			break
+		}
+	}
 	nextEventCache.values[key] = nextEventCacheValue{at: at, from: now}
 }
 
@@ -70,8 +79,16 @@ func cachedNextEvent(key string, now time.Time, compute func() (time.Time, bool)
 	return at, true
 }
 
+func locationCacheKey(scope, key string, lat, lon float64) string {
+	return fmt.Sprintf("%s:%s:%.6f:%.6f", scope, key, lat, lon)
+}
+
 func sunCacheKey(key string, lat, lon float64) string {
-	return fmt.Sprintf("sun:%s:%.6f:%.6f", key, lat, lon)
+	return locationCacheKey("sun", key, lat, lon)
+}
+
+func moonCacheKey(key string, lat, lon float64) string {
+	return locationCacheKey("moon", key, lat, lon)
 }
 
 // fillNextSun scans forward until every absent sun event has occurred. A full
@@ -92,7 +109,7 @@ func fillNextSun(c *Calc, now time.Time) {
 
 	for key := range missing {
 		if at, ok := loadCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now); ok {
-			c.Sun[key] = at
+			c.Sun[key] = toLocalTime(at)
 			delete(missing, key)
 		}
 	}
@@ -107,7 +124,7 @@ func fillNextSun(c *Calc, now time.Time) {
 			at, ok := events[key]
 			if ok && at.After(now) {
 				c.Sun[key] = at
-				storeCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now, at)
+				storeCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now, at.UTC())
 				delete(missing, key)
 			}
 		}
@@ -149,17 +166,70 @@ var sunCrossingTargets = map[string]sunCrossingTarget{
 func sunCrossings(
 	start, end time.Time, lat, lon float64, targets map[string]sunCrossingTarget,
 ) map[string]time.Time {
+	found, closest, closestAt := scanSunCrossings(start, end, sunScanStep, lat, lon, targets)
+	for key, target := range targets {
+		if _, ok := found[key]; ok {
+			continue
+		}
+		// A very short near-tangent window can sit entirely between two coarse
+		// samples. If the closest sample was near the threshold, rescan a small
+		// neighborhood at one-second resolution instead of missing the event.
+		if closest[key] > sunNearMissDegrees*radPerDegree || closestAt[key].IsZero() {
+			continue
+		}
+		windowStart := closestAt[key].Add(-sunFineWindow)
+		if windowStart.Before(start) {
+			windowStart = start
+		}
+		windowEnd := closestAt[key].Add(sunFineWindow)
+		if windowEnd.After(end) {
+			windowEnd = end
+		}
+		if !windowEnd.After(windowStart) {
+			continue
+		}
+		fine, _, _ := scanSunCrossings(
+			windowStart, windowEnd, sunFineStep, lat, lon,
+			map[string]sunCrossingTarget{key: target},
+		)
+		if at, ok := fine[key]; ok {
+			found[key] = at
+		}
+	}
+	return found
+}
+
+const (
+	// sunScanStep is the coarse sampling interval.
+	sunScanStep = 10 * time.Minute
+	// A near miss within sunNearMissDegrees is rescanned over sunFineWindow at
+	// sunFineStep, catching short near-tangent crossings without rescanning
+	// the whole day.
+	sunFineStep        = 10 * time.Second
+	sunFineWindow      = 20 * time.Minute
+	sunNearMissDegrees = 0.25
+)
+
+// scanSunCrossings scans one interval and returns the first crossing per
+// target. It also reports the closest coarse sample for unresolved targets so
+// sunCrossings can perform a local fine scan around a near miss.
+func scanSunCrossings(
+	start, end time.Time, step time.Duration, lat, lon float64,
+	targets map[string]sunCrossingTarget,
+) (map[string]time.Time, map[string]float64, map[string]time.Time) {
 	found := make(map[string]time.Time, len(targets))
-	if len(targets) == 0 || !end.After(start) {
-		return found
+	closest := make(map[string]float64, len(targets))
+	closestAt := make(map[string]time.Time, len(targets))
+	if len(targets) == 0 || !end.After(start) || step <= 0 {
+		return found, closest, closestAt
 	}
 
 	pending := make(map[string]sunCrossingTarget, len(targets))
 	for key, target := range targets {
 		pending[key] = target
+		closest[key] = math.Inf(1)
 	}
 
-	const step = 10 * time.Minute
 	altitude := func(at time.Time) float64 {
 		return suncalc.GetPosition(at, lat, lon).Altitude
 	}
@@ -169,6 +239,10 @@ func sunCrossings(
 		currentAltitude := altitude(currentTime)
 		for key, target := range pending {
 			targetAltitude := target.angle * radPerDegree
+			if distance := math.Abs(currentAltitude - targetAltitude); distance < closest[key] {
+				closest[key] = distance
+				closestAt[key] = currentTime
+			}
 			previous := previousAltitude - targetAltitude
 			current := currentAltitude - targetAltitude
 			crossed := (target.rising && previous < 0 && current >= 0) ||
@@ -184,7 +258,7 @@ func sunCrossings(
 		}
 		previousTime, previousAltitude = currentTime, currentAltitude
 	}
-	return found
+	return found, closest, closestAt
 }
 
 // fillMissingSunCrossings finds the next altitude crossing for sun events that
@@ -214,10 +288,10 @@ func fillMissingSunCrossings(c *Calc, now time.Time, missing map[string]struct{}
 				for !at.After(now) {
 					at = at.Add(24 * time.Hour)
 				}
-				return toLocalTime(at), true
+				return at.UTC(), true
 			})
 			if ok {
-				c.Sun[key] = at
+				c.Sun[key] = toLocalTime(at)
 				delete(missing, key)
 			}
 		}
@@ -227,7 +301,7 @@ func fillMissingSunCrossings(c *Calc, now time.Time, missing map[string]struct{}
 	for key := range missing {
 		if target, ok := sunCrossingTargets[key]; ok {
 			if at, ok := loadCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now); ok {
-				c.Sun[key] = at
+				c.Sun[key] = toLocalTime(at)
 				delete(missing, key)
 				continue
 			}
@@ -244,9 +318,8 @@ func fillMissingSunCrossings(c *Calc, now time.Time, missing map[string]struct{}
 		c.Location.Lat, c.Location.Lon, targets,
 	)
 	for key, at := range found {
-		localized := toLocalTime(at)
-		c.Sun[key] = localized
-		storeCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now, localized)
+		c.Sun[key] = toLocalTime(at)
+		storeCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now, at.UTC())
 		delete(missing, key)
 	}
 }
@@ -260,15 +333,30 @@ func fillNextMoonRiseSet(c *Calc, now time.Time) {
 		return
 	}
 
+	if missingRise {
+		if at, ok := loadCachedNext(moonCacheKey("rise", c.Location.Lat, c.Location.Lon), now); ok {
+			c.Moon["rise"] = toLocalTime(at)
+			missingRise = false
+		}
+	}
+	if missingSet {
+		if at, ok := loadCachedNext(moonCacheKey("set", c.Location.Lat, c.Location.Lon), now); ok {
+			c.Moon["set"] = toLocalTime(at)
+			missingSet = false
+		}
+	}
+
 	for offset := 0; offset <= 400 && (missingRise || missingSet); offset++ {
 		day := c.dayStart.AddDate(0, 0, offset)
 		times := suncalc.GetMoonTimes(day, c.Location.Lat, c.Location.Lon, false)
 		if missingRise && !times.Rise.IsZero() && times.Rise.After(now) {
 			c.Moon["rise"] = toLocalTime(times.Rise)
+			storeCachedNext(moonCacheKey("rise", c.Location.Lat, c.Location.Lon), now, times.Rise)
 			missingRise = false
 		}
 		if missingSet && !times.Set.IsZero() && times.Set.After(now) {
 			c.Moon["set"] = toLocalTime(times.Set)
+			storeCachedNext(moonCacheKey("set", c.Location.Lat, c.Location.Lon), now, times.Set)
 			missingSet = false
 		}
 	}
@@ -283,15 +371,30 @@ func fillNextMoonCulminations(c *Calc, now time.Time) {
 		return
 	}
 
+	if missingTransit {
+		if at, ok := loadCachedNext(moonCacheKey("transit", c.Location.Lat, c.Location.Lon), now); ok {
+			c.Moon["transit"] = toLocalTime(at)
+			missingTransit = false
+		}
+	}
+	if missingNadir {
+		if at, ok := loadCachedNext(moonCacheKey("nadir", c.Location.Lat, c.Location.Lon), now); ok {
+			c.Moon["nadir"] = toLocalTime(at)
+			missingNadir = false
+		}
+	}
+
 	for offset := 0; offset <= 40 && (missingTransit || missingNadir); offset++ {
 		day := c.dayStart.AddDate(0, 0, offset)
 		transit, nadir := moonCulminations(day, c.Location.Lat, c.Location.Lon)
 		if missingTransit && !transit.IsZero() && transit.After(now) {
 			c.Moon["transit"] = toLocalTime(transit)
+			storeCachedNext(moonCacheKey("transit", c.Location.Lat, c.Location.Lon), now, transit)
 			missingTransit = false
 		}
 		if missingNadir && !nadir.IsZero() && nadir.After(now) {
 			c.Moon["nadir"] = toLocalTime(nadir)
+			storeCachedNext(moonCacheKey("nadir", c.Location.Lat, c.Location.Lon), now, nadir)
 			missingNadir = false
 		}
 	}

@@ -183,18 +183,39 @@ type seasonEventCacheValue struct {
 	ok bool
 }
 
-var seasonEventsCache sync.Map // map[seasonEventCacheKey]seasonEventCacheValue
+const maxCachedSeasonEvents = 1024
+
+var seasonEventsCache struct {
+	sync.Mutex
+	values map[seasonEventCacheKey]seasonEventCacheValue
+}
+
+func init() {
+	seasonEventsCache.values = make(map[seasonEventCacheKey]seasonEventCacheValue)
+}
 
 func cachedSeasonEvent(
 	scope uint8, index, year int, compute func() (time.Time, bool),
 ) (time.Time, bool) {
 	key := seasonEventCacheKey{scope: scope, index: index, year: year}
-	if value, ok := seasonEventsCache.Load(key); ok {
-		cached := value.(seasonEventCacheValue)
+	seasonEventsCache.Lock()
+	if cached, ok := seasonEventsCache.values[key]; ok {
+		seasonEventsCache.Unlock()
 		return cached.at, cached.ok
 	}
+	seasonEventsCache.Unlock()
+
 	at, ok := compute()
-	seasonEventsCache.Store(key, seasonEventCacheValue{at: at, ok: ok})
+
+	seasonEventsCache.Lock()
+	defer seasonEventsCache.Unlock()
+	if _, exists := seasonEventsCache.values[key]; !exists && len(seasonEventsCache.values) >= maxCachedSeasonEvents {
+		for victim := range seasonEventsCache.values {
+			delete(seasonEventsCache.values, victim)
+			break
+		}
+	}
+	seasonEventsCache.values[key] = seasonEventCacheValue{at: at, ok: ok}
 	return at, ok
 }
 
@@ -418,7 +439,7 @@ func sunCrossing(lo, hi time.Time, lat, lon, angleDeg float64) (time.Time, bool)
 // set. Sampling is bounded by the day, so an extremum outside it is not
 // reported.
 func moonCulminations(date time.Time, lat, lon float64) (transit, nadir time.Time) {
-	const step = 30 * time.Minute
+	const step = 10 * time.Minute
 
 	start := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
 	end := start.Add(24 * time.Hour)

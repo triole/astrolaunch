@@ -253,6 +253,50 @@ func TestCachedNextEventsMatchIndividualRuns(t *testing.T) {
 	}
 }
 
+func TestCachesAreBounded(t *testing.T) {
+	now := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+
+	nextEventCache.Lock()
+	oldNext := nextEventCache.values
+	nextEventCache.values = make(map[string]nextEventCacheValue)
+	nextEventCache.Unlock()
+	t.Cleanup(func() {
+		nextEventCache.Lock()
+		nextEventCache.values = oldNext
+		nextEventCache.Unlock()
+	})
+	for i := 0; i < maxCachedNextEvents+10; i++ {
+		storeCachedNext(fmt.Sprintf("key-%d", i), now, now.Add(time.Hour))
+	}
+	nextEventCache.Lock()
+	nextCount := len(nextEventCache.values)
+	nextEventCache.Unlock()
+	if nextCount > maxCachedNextEvents {
+		t.Fatalf("next-event cache holds %d entries, want at most %d", nextCount, maxCachedNextEvents)
+	}
+
+	seasonEventsCache.Lock()
+	oldSeason := seasonEventsCache.values
+	seasonEventsCache.values = make(map[seasonEventCacheKey]seasonEventCacheValue)
+	seasonEventsCache.Unlock()
+	t.Cleanup(func() {
+		seasonEventsCache.Lock()
+		seasonEventsCache.values = oldSeason
+		seasonEventsCache.Unlock()
+	})
+	for i := 0; i < maxCachedSeasonEvents+10; i++ {
+		cachedSeasonEvent(2, i, 2024, func() (time.Time, bool) {
+			return now, true
+		})
+	}
+	seasonEventsCache.Lock()
+	seasonCount := len(seasonEventsCache.values)
+	seasonEventsCache.Unlock()
+	if seasonCount > maxCachedSeasonEvents {
+		t.Fatalf("season cache holds %d entries, want at most %d", seasonCount, maxCachedSeasonEvents)
+	}
+}
+
 func TestGetTimeReportsNextOccurrences(t *testing.T) {
 	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	c := InitAt(date, date, 52.52, 13.4)
