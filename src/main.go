@@ -14,6 +14,7 @@ import (
 	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
 	"astrolaunch/src/geo"
+	"astrolaunch/src/graph"
 	"astrolaunch/src/launch"
 	"astrolaunch/src/logger"
 
@@ -118,6 +119,20 @@ func main() {
 				)
 			}
 			res = append(res, filterCalcEvents(clc, cli.Calc.Event))
+		}
+		if cli.Calc.Graph {
+			var out strings.Builder
+			for i, c := range res {
+				if i > 0 {
+					out.WriteString("\n")
+				}
+				out.WriteString(graph.Render(c))
+			}
+			if _, err := fmt.Print(out.String()); err != nil {
+				lg.Fatal("can not print graph", map[string]any{"error": err})
+			}
+			closeLogger(lg)
+			os.Exit(0)
 		}
 		var printErr error
 		if count == 1 {

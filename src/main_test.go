@@ -222,6 +222,43 @@ func TestCalcEventFilterCLI(t *testing.T) {
 	}
 }
 
+func TestCalcGraphCLI(t *testing.T) {
+	const helperEnv = "ASTROLAUNCH_CALC_GRAPH_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
+			"-g", "-e", "sun.dawn", "-e", "sun.dusk",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcGraphCLI$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+
+	text := string(out)
+	if json.Valid(out) {
+		t.Fatalf("calc -g printed JSON instead of a graph:\n%s", text)
+	}
+	if !strings.Contains(text, "astro event times 2024-06-01") {
+		t.Fatalf("graph header missing:\n%s", text)
+	}
+	for _, want := range []string{"sun.dawn", "sun.dusk", "00:00", "24:00"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("graph missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "sun.rise") {
+		t.Fatalf("graph ignores the event filter:\n%s", text)
+	}
+}
+
 func TestValidateCalcRange(t *testing.T) {
 	for _, value := range []int{0, 1, 30} {
 		if err := validateCalcRange(value); err != nil {

@@ -1,0 +1,149 @@
+package graph
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"astrolaunch/src/calc"
+)
+
+func testCalc() calc.Calc {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	var c calc.Calc
+	c.Time.Time = date
+	c.Sun = map[string]time.Time{
+		"dawn":       time.Date(2024, 6, 1, 4, 3, 0, 0, time.UTC),
+		"solar_noon": time.Date(2024, 6, 1, 13, 5, 0, 0, time.UTC),
+	}
+	c.Moon = map[string]time.Time{
+		"rise": time.Date(2024, 6, 1, 0, 33, 0, 0, time.UTC),
+	}
+	return c
+}
+
+func TestRenderMarksEveryEvent(t *testing.T) {
+	out := Render(testCalc())
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+
+	if !strings.HasPrefix(lines[0], "astro event times 2024-06-01") {
+		t.Fatalf("header = %q", lines[0])
+	}
+	if len(lines) != 3+2+1 { // header, 3 events, axis, labels
+		t.Fatalf("got %d lines, want 6:\n%s", len(lines), out)
+	}
+
+	const gutter = 14 + 2 + 5 + 2 // longest selector, time column, spacing
+	want := []struct {
+		selector string
+		clock    string
+		column   int
+	}{
+		{selector: "moon.rise", clock: "00:33", column: 1},
+		{selector: "sun.dawn", clock: "04:03", column: 10},
+		{selector: "sun.solar_noon", clock: "13:05", column: 32},
+	}
+	for i, tc := range want {
+		line := lines[i+1]
+		if !strings.HasPrefix(line, tc.selector) {
+			t.Fatalf("row %d = %q, want selector %q", i, line, tc.selector)
+		}
+		if !strings.Contains(line, tc.clock) {
+			t.Fatalf("row %d = %q, want time %q", i, line, tc.clock)
+		}
+		plot := []rune(line[gutter:])
+		if len(plot) != plotWidth+1 {
+			t.Fatalf("row %d plot width = %d, want %d", i, len(plot), plotWidth+1)
+		}
+		if plot[tc.column] != marker {
+			t.Fatalf(
+				"row %d marker at %d, want %d:\n%s", i, indexOf(plot, marker), tc.column, line,
+			)
+		}
+		if strings.Count(string(plot), string(marker)) != 1 {
+			t.Fatalf("row %d has more than one marker: %q", i, string(plot))
+		}
+	}
+}
+
+func TestRenderAxis(t *testing.T) {
+	out := Render(testCalc())
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	axis := lines[len(lines)-2]
+	labels := lines[len(lines)-1]
+
+	const gutter = 14 + 2 + 5 + 2
+	axisPlot := []rune(axis[gutter:])
+	for _, tick := range []int{0, 15, 30, 45, 60} {
+		if axisPlot[tick] != '|' {
+			t.Fatalf("axis tick at %d = %q, want '|': %q", tick, axisPlot[tick], axis)
+		}
+	}
+
+	for _, label := range []string{"00:00", "06:00", "12:00", "18:00", "24:00"} {
+		if !strings.Contains(labels, label) {
+			t.Fatalf("axis labels %q missing %q", labels, label)
+		}
+	}
+}
+
+func TestRenderEmptyCalculation(t *testing.T) {
+	var c calc.Calc
+	c.Time.Time = time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	out := Render(c)
+	if !strings.Contains(out, "astro event times 2024-06-01") {
+		t.Fatalf("empty graph header missing:\n%s", out)
+	}
+	if !strings.Contains(out, "no events for this date") {
+		t.Fatalf("empty graph notice missing:\n%s", out)
+	}
+	if strings.Contains(out, string(marker)) {
+		t.Fatalf("empty graph contains a marker:\n%s", out)
+	}
+}
+
+func TestColumnClampsToDay(t *testing.T) {
+	tests := []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{name: "midnight", at: time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC), want: 0},
+		{name: "noon", at: time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC), want: 30},
+		{name: "last minute", at: time.Date(2024, 6, 1, 23, 59, 0, 0, time.UTC), want: 59},
+		{name: "odd hour", at: time.Date(2024, 6, 1, 6, 0, 0, 0, time.UTC), want: 15},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := column(tc.at); got != tc.want {
+				t.Fatalf("column(%s) = %d, want %d", tc.at, got, tc.want)
+			}
+		})
+	}
+}
+
+func indexOf(runes []rune, want rune) int {
+	for i, r := range runes {
+		if r == want {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestRenderOrdersByClockAcrossMidnight(t *testing.T) {
+	var c calc.Calc
+	c.Time.Time = time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c.Sun = map[string]time.Time{
+		"nadir": time.Date(2024, 5, 31, 23, 5, 0, 0, time.UTC),
+		"dawn":  time.Date(2024, 6, 1, 0, 49, 0, 0, time.UTC),
+	}
+
+	lines := strings.Split(strings.TrimSuffix(Render(c), "\n"), "\n")
+	if !strings.HasPrefix(lines[1], "sun.dawn") {
+		t.Fatalf("first row = %q, want sun.dawn", lines[1])
+	}
+	if !strings.HasPrefix(lines[2], "sun.nadir") {
+		t.Fatalf("last event row = %q, want sun.nadir", lines[2])
+	}
+}
