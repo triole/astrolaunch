@@ -90,7 +90,7 @@ func (la Launch) run(waited *operationOutcome) (programExitCode int) {
 
 func (la Launch) printOpStatus(op conf.Operation, outcome operationOutcome) map[string]any {
 	fields := map[string]any{
-		"name": op.Name, "at_str": strings.Join(op.Events, ","),
+		"name": op.Name, "event": strings.Join(op.Events, ","),
 		"at_time": outcome.Best.At,
 		"lat":     la.Calc.Location.Lat, "lon": la.Calc.Location.Lon,
 		"exec": op.Exec, "range": op.Range,
