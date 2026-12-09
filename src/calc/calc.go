@@ -25,7 +25,15 @@ var validSunEvents = map[string]struct{}{
 }
 
 var validMoonEvents = map[string]struct{}{
-	"nadir": {}, "rise": {}, "set": {}, "transit": {},
+	"apogee": {}, "eclipse_maximum": {}, "eclipse_penumbral_end": {},
+	"eclipse_penumbral_start": {}, "eclipse_total_end": {},
+	"eclipse_total_start": {}, "eclipse_umbral_end": {},
+	"eclipse_umbral_start": {}, "first_quarter": {},
+	"full": {}, "last_quarter": {},
+	"libration_latitude_max": {}, "libration_latitude_min": {},
+	"libration_longitude_max": {}, "libration_longitude_min": {},
+	"nadir": {}, "new": {}, "perigee": {}, "rise": {}, "set": {},
+	"transit": {},
 }
 
 // validSeasonEvents holds the next upcoming instance of each seasonal type.
@@ -34,7 +42,7 @@ var validSeasonEvents = map[string]struct{}{
 	"aphelion": {}, "autumn_equinox": {},
 	"cross_quarter_autumn": {}, "cross_quarter_spring": {},
 	"cross_quarter_summer": {}, "cross_quarter_winter": {},
-	"equinox": {}, "perihelion": {}, "solstice": {},
+	"equinox": {}, "perihelion": {},
 	"spring_equinox": {}, "summer_solstice": {}, "winter_solstice": {},
 }
 

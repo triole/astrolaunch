@@ -180,7 +180,7 @@ func TestRenderShowsNextSeason(t *testing.T) {
 	c.Season = map[string]time.Time{
 		"cross_quarter_summer": time.Date(2024, 8, 7, 0, 8, 0, 0, time.UTC),
 		"equinox":              time.Date(2024, 9, 22, 12, 44, 0, 0, time.UTC),
-		"solstice":             time.Date(2024, 12, 21, 9, 21, 0, 0, time.UTC),
+		"winter_solstice":      time.Date(2024, 12, 21, 9, 21, 0, 0, time.UTC),
 		"summer_solstice":      time.Date(2025, 6, 21, 2, 42, 0, 0, time.UTC),
 	}
 
@@ -192,7 +192,7 @@ func TestRenderShowsNextSeason(t *testing.T) {
 	}{
 		{key: "cross_quarter_summer", when: "2024-08-07 00:08"},
 		{key: "equinox", when: "2024-09-22 12:44"},
-		{key: "solstice", when: "2024-12-21 09:21"},
+		{key: "winter_solstice", when: "2024-12-21 09:21"},
 		{key: "summer_solstice", when: "2025-06-21 02:42"},
 	} {
 		selector := "next season." + want.key

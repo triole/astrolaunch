@@ -82,34 +82,8 @@ func Render(c calc.Calc, requested []string) string {
 	if len(unavailable) > 0 {
 		writeUnavailable(&b, unavailable)
 	}
-	writeSeason(&b, c)
+	writeNext(&b, c)
 	return b.String()
-}
-
-// writeSeason appends the next upcoming seasonal instants. They are global and
-// independent of the diagram's day, so they never appear as timed rows.
-func writeSeason(b *strings.Builder, c calc.Calc) {
-	keys := make([]string, 0, len(c.Season))
-	for key, at := range c.Season {
-		if !at.IsZero() {
-			keys = append(keys, key)
-		}
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if c.Season[keys[i]].Equal(c.Season[keys[j]]) {
-			return keys[i] < keys[j]
-		}
-		return c.Season[keys[i]].Before(c.Season[keys[j]])
-	})
-	width := 0
-	for _, key := range keys {
-		if len(key) > width {
-			width = len(key)
-		}
-	}
-	for _, key := range keys {
-		fmt.Fprintf(b, "next season.%-*s  %s\n", width, key, c.Season[key].Format("2006-01-02 15:04"))
-	}
 }
 
 // writeUnavailable lists events without a time, wrapping long catalog lists so
@@ -135,20 +109,81 @@ func writeUnavailable(b *strings.Builder, unavailable []string) {
 	b.WriteString("\n")
 }
 
-// eventsOf collects the available sun and moon events of a calculation.
+// dailyMoonEvent reports whether a moon event is expected on an ordinary date.
+// Phases, apsides, eclipses and libration maxima are sparse by nature.
+func dailyMoonEvent(event string) bool {
+	switch event {
+	case "rise", "set", "transit", "nadir":
+		return true
+	default:
+		return false
+	}
+}
+
+// eventsOf collects the sun and moon events that occur on the calculation's
+// day.
 func eventsOf(c calc.Calc) []Event {
 	events := make([]Event, 0, len(c.Sun)+len(c.Moon))
-	for key, at := range c.Sun {
-		if !at.IsZero() {
-			events = append(events, Event{Selector: "sun." + key, At: at})
+	addEvent := func(selector string, at time.Time) {
+		if at.IsZero() || !c.IsDaily(selector) {
+			return
 		}
+		events = append(events, Event{Selector: selector, At: at})
+	}
+	for key, at := range c.Sun {
+		addEvent("sun."+key, at)
 	}
 	for key, at := range c.Moon {
+		addEvent("moon."+key, at)
+	}
+	return events
+}
+
+// nextEvents collects sun and moon events that do not occur on the calculation
+// day, so the diagram can name their next occurrence.
+func nextEvents(c calc.Calc) []Event {
+	events := make([]Event, 0, len(c.Sun)+len(c.Moon))
+	addEvent := func(selector string, at time.Time) {
+		if at.IsZero() || c.IsDaily(selector) {
+			return
+		}
+		events = append(events, Event{Selector: selector, At: at})
+	}
+	for key, at := range c.Sun {
+		addEvent("sun."+key, at)
+	}
+	for key, at := range c.Moon {
+		addEvent("moon."+key, at)
+	}
+	for key, at := range c.Season {
 		if !at.IsZero() {
-			events = append(events, Event{Selector: "moon." + key, At: at})
+			events = append(events, Event{Selector: "season." + key, At: at})
 		}
 	}
 	return events
+}
+
+// writeNext lists events outside the day, sorted by occurrence.
+func writeNext(b *strings.Builder, c calc.Calc) {
+	events := nextEvents(c)
+	if len(events) == 0 {
+		return
+	}
+	sort.SliceStable(events, func(i, j int) bool {
+		if events[i].At.Equal(events[j].At) {
+			return events[i].Selector < events[j].Selector
+		}
+		return events[i].At.Before(events[j].At)
+	})
+	width := 0
+	for _, ev := range events {
+		if len(ev.Selector) > width {
+			width = len(ev.Selector)
+		}
+	}
+	for _, ev := range events {
+		fmt.Fprintf(b, "next %-*s  %s\n", width, ev.Selector, ev.At.Format("2006-01-02 15:04"))
+	}
 }
 
 // unavailableEvents returns the requested selectors that have no time in c.
@@ -171,6 +206,11 @@ func unavailableEvents(c calc.Calc, requested []string) []string {
 
 		source, event, err := calc.ParseSelector(selector)
 		if err != nil {
+			continue
+		}
+		// Sparse lunar events are normally absent; only name them when the user
+		// asked for them explicitly.
+		if len(requested) == 0 && source == "moon" && !dailyMoonEvent(event) {
 			continue
 		}
 		var at time.Time

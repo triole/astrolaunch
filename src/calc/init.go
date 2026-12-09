@@ -32,11 +32,11 @@ var seasonDefinitions = []seasonDefinition{
 	{keys: []string{"cross_quarter_winter"}, month: time.February, day: 4, longitude: 315},
 	{keys: []string{"equinox", "spring_equinox"}, month: time.March, day: 20, longitude: 0},
 	{keys: []string{"cross_quarter_spring"}, month: time.May, day: 5, longitude: 45},
-	{keys: []string{"solstice", "summer_solstice"}, month: time.June, day: 21, longitude: 90},
+	{keys: []string{"summer_solstice"}, month: time.June, day: 21, longitude: 90},
 	{keys: []string{"cross_quarter_summer"}, month: time.August, day: 7, longitude: 135},
 	{keys: []string{"equinox", "autumn_equinox"}, month: time.September, day: 22, longitude: 180},
 	{keys: []string{"cross_quarter_autumn"}, month: time.November, day: 7, longitude: 225},
-	{keys: []string{"solstice", "winter_solstice"}, month: time.December, day: 21, longitude: 270},
+	{keys: []string{"winter_solstice"}, month: time.December, day: 21, longitude: 270},
 }
 
 // apsisDefinition is one end of Earth's orbit. minimum selects perihelion;
@@ -73,15 +73,7 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 	calc.Location.Lat = lat
 	calc.Location.Lon = lon
 	noon := solarNoon(date, lon)
-	arr := suncalc.GetTimes(noon, lat, lon)
-	for key, val := range arr {
-		// A missing time means the event does not happen on this date and
-		// location; leaving it out keeps the output free of sentinel values.
-		if val.Value.IsZero() {
-			continue
-		}
-		calc.Sun[sunKey(toSnakeCase(string(key)))] = toLocalTime(val.Value)
-	}
+	calc.Sun = sunEventsForDay(date, lat, lon)
 	res2 := suncalc.GetMoonTimes(date, lat, lon, false)
 	if !res2.Rise.IsZero() {
 		calc.Moon["rise"] = toLocalTime(res2.Rise)
@@ -97,6 +89,44 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 		calc.Moon["nadir"] = toLocalTime(nadir)
 	}
 
+	moonDayStart := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
+	moonDayEnd := moonDayStart.Add(24 * time.Hour)
+	calc.dayStart = moonDayStart
+	addMoonPhases(calc.Moon, moonDayStart, moonDayEnd)
+	addMoonApsides(calc.Moon, moonDayStart, moonDayEnd)
+	addLunarEclipse(calc.Moon, moonDayStart, moonDayEnd)
+	addLunarLibration(calc.Moon, moonDayStart, moonDayEnd)
+
+	// Equinoxes and solstices are global instants, independent of the location
+	// and of the date being calculated. Both maps always hold the next
+	// upcoming instance after now.
+	calc.Season = nextSeason(now)
+	calc.Day.Length, calc.Day.LengthHR = dayLength(calc.Sun, noon, lat, lon)
+
+	calc.daily = make(map[string]struct{}, len(calc.Sun)+len(calc.Moon))
+	for key := range calc.Sun {
+		calc.daily["sun."+key] = struct{}{}
+	}
+	for key := range calc.Moon {
+		calc.daily["moon."+key] = struct{}{}
+	}
+	fillNextEvents(&calc, now)
+	return
+}
+
+// sunEventsForDay calculates the daily sun events for the calendar date in
+// date. Events that do not occur are omitted from the returned map.
+func sunEventsForDay(date time.Time, lat, lon float64) tSunLight {
+	sun := make(tSunLight)
+	noon := solarNoon(date, lon)
+	arr := suncalc.GetTimes(noon, lat, lon)
+	for key, val := range arr {
+		if val.Value.IsZero() {
+			continue
+		}
+		sun[sunKey(toSnakeCase(string(key)))] = toLocalTime(val.Value)
+	}
+
 	// Blue hour is the interval between -4 and -6 degrees of solar altitude. The
 	// -6 degree ends already exist as dusk and dawn; these are the -4 degree
 	// boundaries, named like suncalc's golden hour keys: blue_hour starts the
@@ -105,19 +135,13 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 	nadirTime := arr[suncalc.Nadir].Value
 	if !noonTime.IsZero() && !nadirTime.IsZero() {
 		if at, ok := sunCrossing(nadirTime, noonTime, lat, lon, blueHourAngle); ok {
-			calc.Sun["blue_hour_end"] = toLocalTime(at)
+			sun["blue_hour_end"] = toLocalTime(at)
 		}
 		if at, ok := sunCrossing(noonTime, nadirTime.Add(24*time.Hour), lat, lon, blueHourAngle); ok {
-			calc.Sun["blue_hour"] = toLocalTime(at)
+			sun["blue_hour"] = toLocalTime(at)
 		}
 	}
-
-	// Equinoxes and solstices are global instants, independent of the location
-	// and of the date being calculated. Both maps always hold the next
-	// upcoming instance after now.
-	calc.Season = nextSeason(now)
-	calc.Day.Length, calc.Day.LengthHR = dayLength(calc.Sun, noon, lat, lon)
-	return
+	return sun
 }
 
 // nextSeason returns the next upcoming instance of each seasonal selector after
@@ -277,10 +301,18 @@ func solarLongitude(at time.Time) float64 {
 // apparent longitude passes targetDeg. Each target is reached once a year, so a
 // window of a few days contains at most one crossing.
 func solarLongitudeCrossing(start, end time.Time, targetDeg float64) (time.Time, bool) {
+	return angleCrossing(start, end, targetDeg, solarLongitude)
+}
+
+// angleCrossing returns the instant in [start, end] at which angle passes
+// targetDeg. The angle must increase across the target.
+func angleCrossing(
+	start, end time.Time, targetDeg float64, angle func(time.Time) float64,
+) (time.Time, bool) {
 	const step = 6 * time.Hour
 	target := targetDeg * radPerDegree
 	modDelta := func(at time.Time) float64 {
-		delta := math.Mod(solarLongitude(at)-target, 2*math.Pi)
+		delta := math.Mod(angle(at)-target, 2*math.Pi)
 		if delta < 0 {
 			delta += 2 * math.Pi
 		}
@@ -292,7 +324,7 @@ func solarLongitudeCrossing(start, end time.Time, targetDeg float64) (time.Time,
 	for curT := start; !curT.After(end); curT = curT.Add(step) {
 		cur := modDelta(curT)
 		if cur < prev {
-			at := refineSolarLongitude(prevT, curT, target)
+			at := refineAngle(prevT, curT, target, angle)
 			if !at.Before(start) && !at.After(end) {
 				return at, true
 			}
@@ -302,10 +334,10 @@ func solarLongitudeCrossing(start, end time.Time, targetDeg float64) (time.Time,
 	return time.Time{}, false
 }
 
-// refineSolarLongitude narrows a bracketed longitude crossing to a second.
-func refineSolarLongitude(lo, hi time.Time, target float64) time.Time {
+// refineAngle narrows a bracketed angle crossing to a second.
+func refineAngle(lo, hi time.Time, target float64, angle func(time.Time) float64) time.Time {
 	delta := func(at time.Time) float64 {
-		return math.Remainder(solarLongitude(at)-target, 2*math.Pi)
+		return math.Remainder(angle(at)-target, 2*math.Pi)
 	}
 	flo := delta(lo)
 	for hi.Sub(lo) > time.Second {

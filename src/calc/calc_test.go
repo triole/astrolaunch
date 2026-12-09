@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ func TestParseSelector(t *testing.T) {
 	}{
 		{input: "sun.dawn", source: "sun", event: "dawn"},
 		{input: "moon.rise", source: "moon", event: "rise"},
-		{input: "season.solstice", source: "season", event: "solstice"},
+		{input: "season.winter_solstice", source: "season", event: "winter_solstice"},
 		{input: "Sun.dawn", source: "sun", event: "dawn"},
 	}
 	for _, tc := range valid {
@@ -34,8 +35,8 @@ func TestParseSelector(t *testing.T) {
 
 	invalid := []string{
 		"", "dawn", "mars.dawn", "sun.", ".dawn", "sun.dawn.extra",
-		"sun.nope", "moon.nope", "season.nope", "season.", "sun.DAWN",
-		"sun. dawn", "sun.june_solstice",
+		"sun.nope", "moon.nope", "season.nope", "season.solstice",
+		"season.", "sun.DAWN", "sun. dawn", "sun.june_solstice",
 	}
 	for _, input := range invalid {
 		if _, _, err := ParseSelector(input); err == nil {
@@ -139,8 +140,10 @@ func TestDayLengthReportsPolarConditions(t *testing.T) {
 	if midnightSun.Day.LengthHR != "24h 00m" {
 		t.Fatalf("midnight sun length_hr = %q, want %q", midnightSun.Day.LengthHR, "24h 00m")
 	}
-	if _, ok := midnightSun.Sun["rise"]; ok {
-		t.Fatal("midnight sun reports a sunrise")
+	if rise, ok := midnightSun.Sun["rise"]; !ok {
+		t.Fatal("midnight sun has no next sunrise")
+	} else if !rise.After(summer) {
+		t.Fatalf("next sunrise %s is not after %s", rise, summer)
 	}
 
 	winter := time.Date(2024, 12, 21, 0, 0, 0, 0, time.UTC)
@@ -151,8 +154,10 @@ func TestDayLengthReportsPolarConditions(t *testing.T) {
 	if polarNight.Day.LengthHR != "0h 00m" {
 		t.Fatalf("polar night length_hr = %q, want %q", polarNight.Day.LengthHR, "0h 00m")
 	}
-	if _, ok := polarNight.Sun["rise"]; ok {
-		t.Fatal("polar night reports a sunrise")
+	if rise, ok := polarNight.Sun["rise"]; !ok {
+		t.Fatal("polar night has no next sunrise")
+	} else if !rise.After(winter) {
+		t.Fatalf("next sunrise %s is not after %s", rise, winter)
 	}
 }
 
@@ -169,12 +174,15 @@ func TestDayLengthMatchesRiseAndSet(t *testing.T) {
 	}
 }
 
-func TestUnavailableEventsAreOmitted(t *testing.T) {
+func TestAllEventsHaveNextOccurrence(t *testing.T) {
 	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
-	c := InitAt(date, date, 52.52, 13.4) // no astronomical night in June
+	c := InitAt(date, date, 52.52, 13.4)
 
-	if _, ok := c.Sun["night"]; ok {
-		t.Fatal("night is reported although it does not occur")
+	if len(c.Sun) != len(validSunEvents) {
+		t.Fatalf("sun has %d events, want %d", len(c.Sun), len(validSunEvents))
+	}
+	if len(c.Moon) != len(validMoonEvents) {
+		t.Fatalf("moon has %d events, want %d", len(c.Moon), len(validMoonEvents))
 	}
 	for key, at := range c.Sun {
 		if at.IsZero() {
@@ -186,14 +194,21 @@ func TestUnavailableEventsAreOmitted(t *testing.T) {
 			t.Fatalf("moon.%s is zero", key)
 		}
 	}
+	for _, key := range []string{"night", "night_end"} {
+		if at := c.Sun[key]; !at.After(date) {
+			t.Fatalf("next sun.%s = %s is not after %s", key, at, date)
+		}
+	}
 }
 
-func TestGetTimeReportsUnavailableEvents(t *testing.T) {
+func TestGetTimeReportsNextOccurrences(t *testing.T) {
 	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	c := InitAt(date, date, 52.52, 13.4)
 
-	if _, err := c.GetTime("sun.night"); !errors.Is(err, ErrEventUnavailable) {
-		t.Fatalf("GetTime(sun.night) error = %v, want ErrEventUnavailable", err)
+	if at, err := c.GetTime("sun.night"); err != nil {
+		t.Fatalf("GetTime(sun.night) error: %v", err)
+	} else if !at.Equal(c.Sun["night"]) {
+		t.Fatalf("GetTime(sun.night) = %s, want %s", at, c.Sun["night"])
 	}
 	if _, err := (Calc{}).GetTime("sun.dawn"); !errors.Is(err, ErrEventUnavailable) {
 		t.Fatalf("GetTime on an empty Calc error = %v, want ErrEventUnavailable", err)
@@ -221,7 +236,7 @@ func TestEventSelectors(t *testing.T) {
 	for _, selector := range selectors {
 		seen[selector] = true
 	}
-	if !seen["sun.night"] || !seen["moon.rise"] || !seen["season.solstice"] {
+	if !seen["sun.night"] || !seen["moon.rise"] || !seen["season.winter_solstice"] {
 		t.Fatalf("EventSelectors is missing catalog entries: %v", selectors)
 	}
 }
@@ -257,7 +272,7 @@ func TestBlueHourBracketsGoldenHourAndCivilTwilight(t *testing.T) {
 	}
 }
 
-func TestBlueHourAbsentInPolarConditions(t *testing.T) {
+func TestBlueHourNextInPolarConditions(t *testing.T) {
 	tests := []struct {
 		name string
 		date time.Time
@@ -269,8 +284,12 @@ func TestBlueHourAbsentInPolarConditions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := Init(tc.date, 78.22, 15.65)
 			for _, key := range []string{"blue_hour", "blue_hour_end"} {
-				if _, ok := c.Sun[key]; ok {
-					t.Fatalf("sun.%s is reported at Svalbard on %s", key, tc.date.Format("2006-01-02"))
+				at, ok := c.Sun[key]
+				if !ok {
+					t.Fatalf("sun.%s is unavailable", key)
+				}
+				if !at.After(tc.date) {
+					t.Fatalf("sun.%s = %s is not after %s", key, at, tc.date)
 				}
 			}
 		})
@@ -336,11 +355,11 @@ func TestNextSeasonUsesUpcomingInstants(t *testing.T) {
 	}{
 		{
 			name: "before june solstice", now: "2024-06-01T00:00:00Z",
-			key: "solstice", want: "2024-06-20T20:51:00Z",
+			key: "summer_solstice", want: "2024-06-20T20:51:00Z",
 		},
 		{
 			name: "after june solstice", now: "2024-06-21T00:00:00Z",
-			key: "solstice", want: "2024-12-21T09:21:00Z",
+			key: "winter_solstice", want: "2024-12-21T09:21:00Z",
 		},
 		{
 			name: "summer solstice after june", now: "2024-06-21T00:00:00Z",
@@ -368,7 +387,7 @@ func TestNextSeasonUsesUpcomingInstants(t *testing.T) {
 		},
 		{
 			name: "after december solstice", now: "2024-12-22T00:00:00Z",
-			key: "solstice", want: "2025-06-21T02:42:00Z",
+			key: "summer_solstice", want: "2025-06-21T02:42:00Z",
 		},
 	}
 	for _, tc := range tests {
@@ -606,7 +625,216 @@ func TestNextSeasonAcrossYearBoundary(t *testing.T) {
 	if got := c.Season["spring_equinox"].Year(); got != 2025 {
 		t.Fatalf("next spring equinox is in %d, want 2025", got)
 	}
-	if got := c.Season["solstice"].Month(); got != time.June {
+	if got := c.Season["summer_solstice"].Month(); got != time.June {
 		t.Fatalf("next solstice is in %s, want June", got)
+	}
+}
+
+func TestMoonPhasesMatchKnownInstants(t *testing.T) {
+	tests := []struct {
+		date string
+		key  string
+		want string
+	}{
+		{date: "20240606", key: "new", want: "2024-06-06T12:38:00Z"},
+		{date: "20240614", key: "first_quarter", want: "2024-06-14T05:18:00Z"},
+		{date: "20240622", key: "full", want: "2024-06-22T01:08:00Z"},
+		{date: "20240628", key: "last_quarter", want: "2024-06-28T21:53:00Z"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := time.Parse(time.RFC3339, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			at, ok := c.Moon[tc.key]
+			if !ok {
+				t.Fatalf("moon.%s is unavailable on %s", tc.key, tc.date)
+			}
+			if diff := at.Sub(want); diff < -15*time.Minute || diff > 15*time.Minute {
+				t.Fatalf("moon.%s = %s, known %s (diff %s)", tc.key, at, want, diff)
+			}
+		})
+	}
+}
+
+func TestMoonApsidesMatchKnownInstants(t *testing.T) {
+	tests := []struct {
+		date string
+		key  string
+		want string
+	}{
+		{date: "20240627", key: "perigee", want: "2024-06-27T11:31:00Z"},
+		{date: "20240614", key: "apogee", want: "2024-06-14T13:35:00Z"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := time.Parse(time.RFC3339, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			at, ok := c.Moon[tc.key]
+			if !ok {
+				t.Fatalf("moon.%s is unavailable on %s", tc.key, tc.date)
+			}
+			if diff := at.Sub(want); diff < -15*time.Minute || diff > 15*time.Minute {
+				t.Fatalf("moon.%s = %s, known %s (diff %s)", tc.key, at, want, diff)
+			}
+		})
+	}
+
+	perigee := Init(time.Date(2024, 6, 27, 0, 0, 0, 0, time.UTC), 52.52, 13.4)
+	apogee := Init(time.Date(2024, 6, 14, 0, 0, 0, 0, time.UTC), 52.52, 13.4)
+	_, _, perigeeDistance := lunarPosition(perigee.Moon["perigee"])
+	_, _, apogeeDistance := lunarPosition(apogee.Moon["apogee"])
+	if perigeeDistance >= apogeeDistance {
+		t.Fatalf("perigee distance %.0f is not below apogee %.0f", perigeeDistance, apogeeDistance)
+	}
+}
+
+func TestLunarEclipseContacts(t *testing.T) {
+	tests := []struct {
+		name string
+		date string
+		want map[string]string
+		next []string
+	}{
+		{
+			name: "total",
+			date: "20250314",
+			want: map[string]string{
+				"eclipse_penumbral_start": "2025-03-14T03:57:00Z",
+				"eclipse_umbral_start":    "2025-03-14T05:09:00Z",
+				"eclipse_total_start":     "2025-03-14T06:26:00Z",
+				"eclipse_maximum":         "2025-03-14T06:58:00Z",
+				"eclipse_total_end":       "2025-03-14T07:31:00Z",
+				"eclipse_umbral_end":      "2025-03-14T08:48:00Z",
+				"eclipse_penumbral_end":   "2025-03-14T10:00:00Z",
+			},
+		},
+		{
+			name: "partial",
+			date: "20240918",
+			want: map[string]string{
+				"eclipse_penumbral_start": "2024-09-18T00:41:00Z",
+				"eclipse_umbral_start":    "2024-09-18T02:12:00Z",
+				"eclipse_maximum":         "2024-09-18T02:44:00Z",
+				"eclipse_umbral_end":      "2024-09-18T03:16:00Z",
+				"eclipse_penumbral_end":   "2024-09-18T04:47:00Z",
+			},
+			next: []string{"eclipse_total_start", "eclipse_total_end"},
+		},
+		{
+			name: "penumbral",
+			date: "20240325",
+			want: map[string]string{
+				"eclipse_penumbral_start": "2024-03-25T04:53:00Z",
+				"eclipse_maximum":         "2024-03-25T07:12:00Z",
+				"eclipse_penumbral_end":   "2024-03-25T09:32:00Z",
+			},
+			next: []string{
+				"eclipse_umbral_start", "eclipse_umbral_end",
+				"eclipse_total_start", "eclipse_total_end",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			for key, want := range tc.want {
+				known, err := time.Parse(time.RFC3339, want)
+				if err != nil {
+					t.Fatal(err)
+				}
+				at, ok := c.Moon[key]
+				if !ok {
+					t.Fatalf("moon.%s is unavailable on %s", key, tc.date)
+				}
+				if diff := at.Sub(known); diff < -15*time.Minute || diff > 15*time.Minute {
+					t.Fatalf("moon.%s = %s, known %s (diff %s)", key, at, known, diff)
+				}
+			}
+			for _, key := range tc.next {
+				at, ok := c.Moon[key]
+				if !ok {
+					t.Fatalf("moon.%s has no next occurrence", key)
+				}
+				if !at.After(date.Add(24 * time.Hour)) {
+					t.Fatalf("moon.%s = %s is not a future occurrence", key, at)
+				}
+			}
+		})
+	}
+
+	ordinaryDate := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	ordinary := Init(ordinaryDate, 52.52, 13.4)
+	for key := range validMoonEvents {
+		if !strings.HasPrefix(key, "eclipse_") {
+			continue
+		}
+		at, ok := ordinary.Moon[key]
+		if !ok {
+			t.Fatalf("moon.%s has no next occurrence", key)
+		}
+		if !at.After(ordinaryDate) {
+			t.Fatalf("moon.%s = %s is not a future occurrence", key, at)
+		}
+	}
+}
+
+func TestLunarLibrationExtremes(t *testing.T) {
+	tests := []struct {
+		date    string
+		key     string
+		minimum bool
+	}{
+		{date: "20240608", key: "libration_longitude_max"},
+		{date: "20240608", key: "libration_latitude_min", minimum: true},
+		{date: "20240620", key: "libration_longitude_min", minimum: true},
+		{date: "20240622", key: "libration_latitude_max"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key+"/"+tc.date, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			at, ok := c.Moon[tc.key]
+			if !ok {
+				t.Fatalf("moon.%s is unavailable on %s", tc.key, tc.date)
+			}
+			value := func(at time.Time) float64 {
+				longitude, latitude := moonLibration(at)
+				if strings.Contains(tc.key, "longitude") {
+					return longitude
+				}
+				return latitude
+			}
+			center := value(at)
+			for _, offset := range []time.Duration{-time.Hour, time.Hour} {
+				other := value(at.Add(offset))
+				if tc.minimum && other < center {
+					t.Fatalf("moon.%s %s is not a local minimum", tc.key, at)
+				}
+				if !tc.minimum && other > center {
+					t.Fatalf("moon.%s %s is not a local maximum", tc.key, at)
+				}
+			}
+		})
 	}
 }

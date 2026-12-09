@@ -25,6 +25,8 @@ The astro data currently available is listed below.
     "nadir": "2024-06-01T01:05:43.025672448+02:00",
     "nautical_dawn": "2024-06-01T02:49:58.605823488+02:00",
     "nautical_dusk": "2024-06-01T23:21:27.445521152+02:00",
+    "night": "2024-07-27T00:55:12.5089152+02:00",
+    "night_end": "2024-07-26T01:32:54.368060928+02:00",
     "rise": "2024-06-01T04:50:47.40565248+02:00",
     "rise_end": "2024-06-01T04:55:18.451255552+02:00",
     "set": "2024-06-01T21:20:38.64569216+02:00",
@@ -32,7 +34,24 @@ The astro data currently available is listed below.
     "solar_noon": "2024-06-01T13:05:43.025672448+02:00"
   },
   "moon": {
+    "apogee": "2024-06-14T15:35:59.521656941+02:00",
+    "eclipse_maximum": "2024-09-18T04:45:33.527385651+02:00",
+    "eclipse_penumbral_end": "2024-09-18T06:50:33.234416901+02:00",
+    "eclipse_penumbral_start": "2024-09-18T02:43:48.937541901+02:00",
+    "eclipse_total_end": "2025-03-14T09:34:49.957905275+02:00",
+    "eclipse_total_start": "2025-03-14T08:29:04.840717775+02:00",
+    "eclipse_umbral_end": "2024-09-18T05:15:33.234416901+02:00",
+    "eclipse_umbral_start": "2024-09-18T04:18:09.093791901+02:00",
+    "first_quarter": "2024-06-14T07:19:35.207519531+02:00",
+    "full": "2024-06-22T03:08:59.318847656+02:00",
+    "last_quarter": "2024-06-28T23:54:33.815917968+02:00",
+    "libration_latitude_max": "2024-06-22T22:28:42.608049306+02:00",
+    "libration_latitude_min": "2024-06-08T14:50:42.629496387+02:00",
+    "libration_longitude_max": "2024-06-08T15:40:19.157469048+02:00",
+    "libration_longitude_min": "2024-06-20T21:02:38.752042714+02:00",
     "nadir": "2024-06-01T20:58:43.986360462+02:00",
+    "new": "2024-06-06T14:38:52.507324218+02:00",
+    "perigee": "2024-06-02T09:20:13.0612917+02:00",
     "rise": "2024-06-01T02:33:58.911536519+02:00",
     "set": "2024-06-01T15:06:45.558685216+02:00",
     "transit": "2024-06-01T08:46:24.127240105+02:00"
@@ -46,7 +65,6 @@ The astro data currently available is listed below.
     "cross_quarter_winter": "2025-02-03T16:11:35.324707031+02:00",
     "equinox": "2024-09-22T14:44:47.145996093+02:00",
     "perihelion": "2025-01-04T15:47:04.533236625+02:00",
-    "solstice": "2024-06-20T22:52:02.424316406+02:00",
     "spring_equinox": "2025-03-20T11:02:37.214355468+02:00",
     "summer_solstice": "2024-06-20T22:52:02.424316406+02:00",
     "winter_solstice": "2024-12-21T11:21:36.276855468+02:00"
@@ -64,21 +82,23 @@ Astrolaunch does not use configuration files. Everything a run needs is supplied
 
 ### Events
 
-An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `season.equinox`, `season.solstice`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
+An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`, `moon.perigee`, `moon.apogee`, `moon.eclipse_*`, `moon.libration_*`, `season.equinox`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
+
+Lunar phases (`moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`), apsides (`moon.perigee`, `moon.apogee`), eclipse contacts and libration extrema follow the same rule as every other event: the value is the occurrence on the calculated day, or the next occurrence when the event does not happen that day. Eclipse contacts are geocentric and therefore the same instant everywhere; `moon.eclipse_maximum` plus the penumbral, umbral and total start/end keys describe the eclipse, and visibility at the observer is not filtered. Libration keys are geocentric optical extrema; diurnal topocentric libration is not modelled. Lunar occultations of stars or planets are not included because they require a target catalog.
 
 Blue hour is the interval between -4 and -6 degrees of solar altitude. `sun.blue_hour` is its evening start (the sun falls through -4 degrees) and `sun.blue_hour_end` its morning end (the sun rises through -4 degrees); the other edges are `sun.dusk` and `sun.dawn`. `moon.transit` is the moon's highest altitude of the date and `moon.nadir` its lowest; unlike moonrise and moonset they also exist when the moon stays above or below the horizon all day.
 
-The season selectors always report the next upcoming instance relative to the calculation time. `season.equinox` and `season.solstice` are the next of either kind; `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox` and `season.winter_solstice` are the next specific cardinal point (northern-hemisphere naming, so the summer solstice is the June one). `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn` and `season.cross_quarter_winter` are the astronomical midpoints between them, at 45-degree steps, which fall a few days after the traditional fixed dates. `season.perihelion` and `season.aphelion` are Earth's closest and farthest points from the sun. All season events are global instants, independent of the date being calculated and of the location, and are therefore present in every calculation. With `-r`, each day reports the instance upcoming from that day.
+The season selectors always report the next upcoming instance relative to the calculation time. `season.equinox` is the next March or September equinox; `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox` and `season.winter_solstice` are the next specific cardinal point (northern-hemisphere naming, so the summer solstice is the June one). `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn` and `season.cross_quarter_winter` are the astronomical midpoints between them, at 45-degree steps, which fall a few days after the traditional fixed dates. `season.perihelion` and `season.aphelion` are Earth's closest and farthest points from the sun. All season events are global instants, independent of the date being calculated and of the location, and are therefore present in every calculation. With `-r`, each day reports the instance upcoming from that day.
 
 Season instants are derived from a truncated VSOP87 solar model. Cardinal points and cross-quarters match published times to within a couple of minutes. Perihelion and aphelion can differ by up to a couple of hours, because the truncated radius series cannot fully resolve the very flat distance extremum; treat those two as close calendar markers rather than precise ephemerides.
 
-A sun or moon event that does not happen on a given date and location (an astronomical night in midsummer, a sunrise in polar night) has no time: it is omitted from `calc` output, and `astrolaunch list` prints only the keys that are available for the current date and location. The season keys are always present.
+Every selector is always present in `calc` output. When an event does not happen on the calculated date and location (an astronomical night in midsummer, a sunrise in polar night), its value is the next occurrence after the calculation time; the date in the value tells you which day it belongs to. `astrolaunch list` therefore always prints the full catalog.
 
-`calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events. Only the selected events are printed. Without `-e`, every available event is printed.
+`calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events. Only the selected events are printed. Without `-e`, every event is printed.
 
-`-g/--graph` prints an ASCII timeline instead of JSON: every event gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that have no time for the date or location, such as an astronomical night in summer, are not drawn; they are listed as `unavailable on this date` below the axis when the full catalog or an explicit `-e` requests them. The next upcoming season events are printed under the diagram as `next season.<event>` (one line per available selector), regardless of the diagram's date.
+`-g/--graph` prints an ASCII timeline instead of JSON: every event that occurs on the calculated day gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that do not occur on that day, including later season instants, are listed below the axis as `next <selector> <date>` in occurrence order.
 
-`-t/--table` prints the calculation as a text table sorted by occurrence instead of JSON. Sun, moon, and season events share one table, so upcoming season instants appear after the daily events. It respects `-e`; with `-r` each day gets its own table. `--graph` and `--table` are mutually exclusive.
+`-t/--table` prints the calculation as a text table sorted by occurrence instead of JSON. Every event is listed, including next occurrences when an event is not on the calculated day. Sun, moon, and season events share one table. It respects `-e`; with `-r` each day gets its own table. `--graph` and `--table` are mutually exclusive.
 
 ### Range
 
@@ -88,11 +108,11 @@ If astrolaunch starts two minutes before `sun.dusk`, a command for `sun.dusk` ru
 
 ### Exec
 
-`exec` takes one or more events with `-e/--event`. Repeat the flag for multiple events. The command runs once when any of the event windows matches. If an event has no time for the current date and location, it is ignored when another selector resolves. If none resolve, `exec` exits nonzero without `-w`; with `-w` it waits until one becomes available or `--max` expires.
+`exec` takes one or more events with `-e/--event`. Repeat the flag for multiple events. The command runs once when any of the event windows matches. An event that does not occur today resolves to its next occurrence, so `-w` can wait for it as long as `--max` permits.
 
 Commands are given with `--cmd`. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
-`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. `-f/--force` runs the commands unconditionally, even when no window matches or the event has no time for the date; with `-w` a forced run starts immediately. Forced runs are logged as `exec operation forced` with `forced=true`. Each child command is limited by `--exec-timeout` (default `120s`). A command that exceeds it is killed at once, together with the processes it started where the system has POSIX process groups; a process that detaches into its own session is not followed. On `SIGINT` or `SIGTERM` astrolaunch stops waiting and forwards the signal to that process group, and once the interrupted command exits, anything it left behind in the group is killed as well. If the command is still running two seconds later it is force-killed; a second signal force-kills it at once. It exits with 130 or 143 unless the command handled the signal and exited with its own status. Because every command runs in its own process group, `Ctrl-Z` suspends only astrolaunch and the command keeps running.
+`-w/--wait` waits until an event window is reached; `--max` (default `6h`) limits the wait. While waiting, astro data is recalculated as time advances, so a wait can continue across midnight. Without `-w`, `exec` exits without running commands when no window matches. `-f/--force` runs the commands unconditionally, even when no window matches; with `-w` a forced run starts immediately. Forced runs are logged as `exec operation forced` with `forced=true`. Each child command is limited by `--exec-timeout` (default `120s`). A command that exceeds it is killed at once, together with the processes it started where the system has POSIX process groups; a process that detaches into its own session is not followed. On `SIGINT` or `SIGTERM` astrolaunch stops waiting and forwards the signal to that process group, and once the interrupted command exits, anything it left behind in the group is killed as well. If the command is still running two seconds later it is force-killed; a second signal force-kills it at once. It exits with 130 or 143 unless the command handled the signal and exited with its own status. Because every command runs in its own process group, `Ctrl-Z` suspends only astrolaunch and the command keeps running.
 
 ### Location
 
@@ -111,6 +131,7 @@ astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -g
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3 -g -e sun.rise -e sun.set
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -e season.summer_solstice
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -t -e sun.rise -e sun.set
+astrolaunch calc -l 52.5200066:13.404954 -d 20250314 -t -e moon.eclipse_maximum -e moon.eclipse_umbral_start
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'

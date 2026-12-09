@@ -7,6 +7,7 @@ astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun.dawn -e sun.dusk
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -g
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -e season.summer_solstice
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -t -e sun.rise -e sun.set
+astrolaunch calc -l 52.5200066:13.404954 -d 20250314 -t -e moon.eclipse_maximum -e moon.eclipse_umbral_start
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'

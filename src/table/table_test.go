@@ -20,7 +20,7 @@ func TestRenderSortsByTimeAndIncludesSeason(t *testing.T) {
 		"rise": time.Date(2024, 6, 1, 0, 33, 0, 0, time.UTC),
 	}
 	c.Season = map[string]time.Time{
-		"solstice": time.Date(2024, 6, 20, 20, 52, 0, 0, time.UTC),
+		"summer_solstice": time.Date(2024, 6, 20, 20, 52, 0, 0, time.UTC),
 	}
 
 	out := Render(c)
@@ -31,7 +31,7 @@ func TestRenderSortsByTimeAndIncludesSeason(t *testing.T) {
 		t.Fatalf("table header missing:\n%s", out)
 	}
 
-	order := []string{"moon.rise", "sun.dawn", "sun.dusk", "season.solstice"}
+	order := []string{"moon.rise", "sun.dawn", "sun.dusk", "season.summer_solstice"}
 	previous := -1
 	for _, selector := range order {
 		index := strings.Index(out, selector)

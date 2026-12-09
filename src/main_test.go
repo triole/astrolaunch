@@ -176,17 +176,17 @@ func TestFilterCalcEvents(t *testing.T) {
 	c := calc.Calc{
 		Sun:    map[string]time.Time{"dawn": dawn, "dusk": dusk},
 		Moon:   map[string]time.Time{"rise": rise},
-		Season: map[string]time.Time{"equinox": equinox, "solstice": solstice},
+		Season: map[string]time.Time{"equinox": equinox, "winter_solstice": solstice},
 	}
 
-	got := filterCalcEvents(c, []string{"sun.dawn", "moon.rise", "season.solstice", "sun.night"})
+	got := filterCalcEvents(c, []string{"sun.dawn", "moon.rise", "season.winter_solstice", "sun.night"})
 	if len(got.Sun) != 1 || !got.Sun["dawn"].Equal(dawn) {
 		t.Fatalf("filtered sun = %v, want only dawn", got.Sun)
 	}
 	if len(got.Moon) != 1 || !got.Moon["rise"].Equal(rise) {
 		t.Fatalf("filtered moon = %v, want only rise", got.Moon)
 	}
-	if len(got.Season) != 1 || !got.Season["solstice"].Equal(solstice) {
+	if len(got.Season) != 1 || !got.Season["winter_solstice"].Equal(solstice) {
 		t.Fatalf("filtered season = %v, want only solstice", got.Season)
 	}
 
@@ -256,7 +256,6 @@ func TestCalcAlwaysPrintsNextSeason(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"equinox":         "2024-09-22",
-		"solstice":        "2024-06-20",
 		"summer_solstice": "2024-06-20",
 		"winter_solstice": "2024-12-21",
 		"autumn_equinox":  "2024-09-22",
@@ -287,7 +286,7 @@ func TestCalcGraphCLI(t *testing.T) {
 		os.Args = []string{
 			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
 			"-g", "-e", "sun.dawn", "-e", "sun.dusk", "-e", "sun.night",
-			"-e", "season.solstice",
+			"-e", "season.winter_solstice",
 		}
 		main()
 		os.Exit(0)
@@ -317,10 +316,10 @@ func TestCalcGraphCLI(t *testing.T) {
 	if strings.Contains(text, "sun.rise") {
 		t.Fatalf("graph ignores the event filter:\n%s", text)
 	}
-	if !strings.Contains(text, "unavailable on this date: sun.night") {
-		t.Fatalf("graph does not report the unavailable event:\n%s", text)
+	if !strings.Contains(text, "next sun.night") {
+		t.Fatalf("graph does not report the next sun.night occurrence:\n%s", text)
 	}
-	if !strings.Contains(text, "next season.solstice") {
+	if !strings.Contains(text, "next season.winter_solstice") {
 		t.Fatalf("graph does not show the next requested season event:\n%s", text)
 	}
 	if strings.Contains(text, "next season.equinox") {
@@ -421,7 +420,7 @@ func TestCalcTableCLI(t *testing.T) {
 	if os.Getenv(helperEnv) == "1" {
 		os.Args = []string{
 			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
-			"-t", "-e", "sun.dawn", "-e", "moon.rise", "-e", "season.solstice",
+			"-t", "-e", "sun.dawn", "-e", "moon.rise", "-e", "season.winter_solstice",
 		}
 		main()
 		os.Exit(0)
@@ -440,12 +439,12 @@ func TestCalcTableCLI(t *testing.T) {
 	if json.Valid(out) {
 		t.Fatalf("calc -t printed JSON instead of a table:\n%s", text)
 	}
-	for _, want := range []string{"EVENT", "TIME", "moon.rise", "sun.dawn", "season.solstice"} {
+	for _, want := range []string{"EVENT", "TIME", "moon.rise", "sun.dawn", "season.winter_solstice"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("table missing %q:\n%s", want, text)
 		}
 	}
-	order := []string{"moon.rise", "sun.dawn", "season.solstice"}
+	order := []string{"moon.rise", "sun.dawn", "season.winter_solstice"}
 	previous := -1
 	for _, selector := range order {
 		index := strings.Index(text, selector)

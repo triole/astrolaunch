@@ -9,6 +9,31 @@ type Calc struct {
 	Moon     tMoonLight `json:"moon" toml:"moon" yaml:"moon"`
 	Season   tSeason    `json:"season" toml:"season" yaml:"season"`
 	Day      tDay       `json:"day" toml:"day" yaml:"day"`
+
+	// dayStart anchors the local day the daily events were calculated for.
+	dayStart time.Time
+	// daily records which selectors were produced for that day. Filled next
+	// occurrences are not marked daily.
+	daily map[string]struct{}
+}
+
+// IsDaily reports whether selector occurred on the calculated day. A Calc built
+// by hand has no daily set and treats every present event as daily.
+func (c Calc) IsDaily(selector string) bool {
+	if c.daily == nil {
+		return true
+	}
+	_, ok := c.daily[selector]
+	return ok
+}
+
+// DayWindow returns the local day the calculation describes. It is zero for a
+// Calc that was not produced by Init.
+func (c Calc) DayWindow() (start, end time.Time) {
+	if c.dayStart.IsZero() {
+		return time.Time{}, time.Time{}
+	}
+	return c.dayStart, c.dayStart.Add(24 * time.Hour)
 }
 
 type tTime struct {
