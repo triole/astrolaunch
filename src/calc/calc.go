@@ -3,6 +3,7 @@ package calc
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ var ErrEventUnavailable = errors.New("astro event is not available")
 
 // Keep these in sync with the keys produced by Init.
 var validSunEvents = map[string]struct{}{
+	"blue_hour": {}, "blue_hour_end": {},
 	"dawn": {}, "dusk": {}, "golden_hour": {}, "golden_hour_end": {},
 	"nadir": {}, "nautical_dawn": {}, "nautical_dusk": {}, "night": {},
 	"night_end": {}, "rise": {}, "rise_end": {}, "set": {}, "set_start": {},
@@ -23,7 +25,22 @@ var validSunEvents = map[string]struct{}{
 }
 
 var validMoonEvents = map[string]struct{}{
-	"rise": {}, "set": {},
+	"nadir": {}, "rise": {}, "set": {}, "transit": {},
+}
+
+// EventSelectors returns every selector ParseSelector accepts, sorted. The list
+// includes events that may have no time for a particular date and location,
+// such as an astronomical night in summer or a sunrise in polar night.
+func EventSelectors() []string {
+	selectors := make([]string, 0, len(validSunEvents)+len(validMoonEvents))
+	for key := range validSunEvents {
+		selectors = append(selectors, "sun."+key)
+	}
+	for key := range validMoonEvents {
+		selectors = append(selectors, "moon."+key)
+	}
+	sort.Strings(selectors)
+	return selectors
 }
 
 // ParseSelector splits an astro selector into its source and event key. It

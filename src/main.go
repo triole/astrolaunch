@@ -126,7 +126,7 @@ func main() {
 				if i > 0 {
 					out.WriteString("\n")
 				}
-				out.WriteString(graph.Render(c))
+				out.WriteString(graph.Render(c, cli.Calc.Event))
 			}
 			if _, err := fmt.Print(out.String()); err != nil {
 				lg.Fatal("can not print graph", map[string]any{"error": err})

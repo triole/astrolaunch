@@ -31,53 +31,81 @@ type Event struct {
 }
 
 // Render draws a diagram for one calculation. Events are sorted by time and
-// every available event of the calculation gets its own row. An empty
-// calculation still renders a header and a short notice.
-func Render(c calc.Calc) string {
+// every available event of the calculation gets its own row. Events without a
+// time for the date are listed as unavailable instead of being silently
+// dropped: pass the selectors the calculation was asked for, or nil to report
+// against the full event catalog.
+func Render(c calc.Calc, requested []string) string {
 	events := eventsOf(c)
+	unavailable := unavailableEvents(c, requested)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "astro event times %s\n", dayOf(c, events).Format("2006-01-02"))
 	if len(events) == 0 {
 		b.WriteString("no events for this date\n")
-		return b.String()
-	}
-
-	sort.SliceStable(events, func(i, j int) bool {
-		left, right := clockSeconds(events[i].At), clockSeconds(events[j].At)
-		if left == right {
-			if events[i].At.Equal(events[j].At) {
-				return events[i].Selector < events[j].Selector
+	} else {
+		sort.SliceStable(events, func(i, j int) bool {
+			left, right := clockSeconds(events[i].At), clockSeconds(events[j].At)
+			if left == right {
+				if events[i].At.Equal(events[j].At) {
+					return events[i].Selector < events[j].Selector
+				}
+				return events[i].At.Before(events[j].At)
 			}
-			return events[i].At.Before(events[j].At)
+			return left < right
+		})
+
+		nameWidth := 0
+		for _, ev := range events {
+			if len(ev.Selector) > nameWidth {
+				nameWidth = len(ev.Selector)
+			}
 		}
-		return left < right
-	})
+		// name, two spaces, HH:MM, two spaces, then the plot.
+		gutter := nameWidth + 2 + len("15:04") + 2
 
-	nameWidth := 0
-	for _, ev := range events {
-		if len(ev.Selector) > nameWidth {
-			nameWidth = len(ev.Selector)
+		for _, ev := range events {
+			row := plotRow(ev.At)
+			fmt.Fprintf(
+				&b, "%-*s  %s  %s\n",
+				nameWidth, ev.Selector, ev.At.Format("15:04"), row,
+			)
 		}
-	}
-	// name, two spaces, HH:MM, two spaces, then the plot.
-	gutter := nameWidth + 2 + len("15:04") + 2
 
-	for _, ev := range events {
-		row := plotRow(ev.At)
-		fmt.Fprintf(
-			&b, "%-*s  %s  %s\n",
-			nameWidth, ev.Selector, ev.At.Format("15:04"), row,
-		)
+		b.WriteString(strings.Repeat(" ", gutter))
+		b.WriteString(axisLine())
+		b.WriteString("\n")
+		b.WriteString(strings.Repeat(" ", gutter))
+		b.WriteString(axisLabels())
+		b.WriteString("\n")
 	}
-
-	b.WriteString(strings.Repeat(" ", gutter))
-	b.WriteString(axisLine())
-	b.WriteString("\n")
-	b.WriteString(strings.Repeat(" ", gutter))
-	b.WriteString(axisLabels())
-	b.WriteString("\n")
+	if len(unavailable) > 0 {
+		writeUnavailable(&b, unavailable)
+	}
 	return b.String()
+}
+
+// writeUnavailable lists events without a time, wrapping long catalog lists so
+// the report stays readable in a terminal.
+func writeUnavailable(b *strings.Builder, unavailable []string) {
+	const maxLine = 78
+	prefix := "unavailable on this date: "
+	line := prefix
+	for i, selector := range unavailable {
+		sep := ""
+		if i > 0 {
+			sep = ", "
+		}
+		if len(line)+len(sep)+len(selector) > maxLine && line != prefix {
+			b.WriteString(line)
+			b.WriteString("\n")
+			line = strings.Repeat(" ", len(prefix))
+			sep = ""
+		}
+		line += sep + selector
+	}
+	b.WriteString(line)
+	b.WriteString("\n")
 }
 
 // eventsOf collects the available sun and moon events of a calculation.
@@ -94,6 +122,43 @@ func eventsOf(c calc.Calc) []Event {
 		}
 	}
 	return events
+}
+
+// unavailableEvents returns the requested selectors that have no time in c.
+// With no request, the full catalog is checked, so events that do not happen on
+// the date (an astronomical night in summer, a sunrise in polar night) are
+// still named in the diagram.
+func unavailableEvents(c calc.Calc, requested []string) []string {
+	candidates := requested
+	if len(candidates) == 0 {
+		candidates = calc.EventSelectors()
+	}
+
+	seen := make(map[string]struct{}, len(candidates))
+	unavailable := make([]string, 0)
+	for _, selector := range candidates {
+		if _, ok := seen[selector]; ok {
+			continue
+		}
+		seen[selector] = struct{}{}
+
+		source, event, err := calc.ParseSelector(selector)
+		if err != nil {
+			continue
+		}
+		var at time.Time
+		switch source {
+		case "sun":
+			at = c.Sun[event]
+		case "moon":
+			at = c.Moon[event]
+		}
+		if at.IsZero() {
+			unavailable = append(unavailable, selector)
+		}
+	}
+	sort.Strings(unavailable)
+	return unavailable
 }
 
 // dayOf returns the calendar date the diagram describes. Solar noon is the

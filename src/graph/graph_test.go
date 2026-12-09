@@ -8,6 +8,8 @@ import (
 	"astrolaunch/src/calc"
 )
 
+var testSelectors = []string{"moon.rise", "sun.dawn", "sun.solar_noon"}
+
 func testCalc() calc.Calc {
 	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	var c calc.Calc
@@ -23,7 +25,7 @@ func testCalc() calc.Calc {
 }
 
 func TestRenderMarksEveryEvent(t *testing.T) {
-	out := Render(testCalc())
+	out := Render(testCalc(), testSelectors)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 
 	if !strings.HasPrefix(lines[0], "astro event times 2024-06-01") {
@@ -67,7 +69,7 @@ func TestRenderMarksEveryEvent(t *testing.T) {
 }
 
 func TestRenderAxis(t *testing.T) {
-	out := Render(testCalc())
+	out := Render(testCalc(), testSelectors)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	axis := lines[len(lines)-2]
 	labels := lines[len(lines)-1]
@@ -90,7 +92,7 @@ func TestRenderAxis(t *testing.T) {
 func TestRenderEmptyCalculation(t *testing.T) {
 	var c calc.Calc
 	c.Time.Time = time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
-	out := Render(c)
+	out := Render(c, nil)
 	if !strings.Contains(out, "astro event times 2024-06-01") {
 		t.Fatalf("empty graph header missing:\n%s", out)
 	}
@@ -139,11 +141,36 @@ func TestRenderOrdersByClockAcrossMidnight(t *testing.T) {
 		"dawn":  time.Date(2024, 6, 1, 0, 49, 0, 0, time.UTC),
 	}
 
-	lines := strings.Split(strings.TrimSuffix(Render(c), "\n"), "\n")
+	lines := strings.Split(strings.TrimSuffix(Render(c, []string{"sun.dawn", "sun.nadir"}), "\n"), "\n")
 	if !strings.HasPrefix(lines[1], "sun.dawn") {
 		t.Fatalf("first row = %q, want sun.dawn", lines[1])
 	}
 	if !strings.HasPrefix(lines[2], "sun.nadir") {
 		t.Fatalf("last event row = %q, want sun.nadir", lines[2])
+	}
+}
+
+func TestRenderReportsUnavailableEvents(t *testing.T) {
+	c := testCalc()
+
+	all := Render(c, testSelectors)
+	if strings.Contains(all, "unavailable on this date") {
+		t.Fatalf("available events were reported as unavailable:\n%s", all)
+	}
+
+	selected := Render(c, []string{"sun.dawn", "sun.night"})
+	want := "unavailable on this date: sun.night\n"
+	if !strings.Contains(selected, want) {
+		t.Fatalf("selected unavailable event missing from %q:\n%s", want, selected)
+	}
+	if strings.Contains(selected, "sun.night_end") {
+		t.Fatalf("graph reports events that were not requested:\n%s", selected)
+	}
+
+	catalog := Render(c, nil)
+	for _, want := range []string{"sun.night", "sun.night_end", "moon.set"} {
+		if !strings.Contains(catalog, want) {
+			t.Fatalf("catalog check missing %q:\n%s", want, catalog)
+		}
 	}
 }

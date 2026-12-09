@@ -16,6 +16,8 @@ The astro data currently available is listed below.
     "lon": 13.404954
   },
   "sun": {
+    "blue_hour": "2024-06-01T21:48:11.963660729+02:00",
+    "blue_hour_end": "2024-06-01T04:21:47.735145104+02:00",
     "dawn": "2024-06-01T04:03:10.163053568+02:00",
     "dusk": "2024-06-01T22:08:15.888291328+02:00",
     "golden_hour": "2024-06-01T20:26:13.681104128+02:00",
@@ -30,8 +32,10 @@ The astro data currently available is listed below.
     "solar_noon": "2024-06-01T13:05:43.025672448+02:00"
   },
   "moon": {
-    "rise": "2024-06-01T00:33:58.911536519Z",
-    "set": "2024-06-01T13:06:45.558685216Z"
+    "nadir": "2024-06-01T20:58:43.986360462+02:00",
+    "rise": "2024-06-01T02:33:58.911536519+02:00",
+    "set": "2024-06-01T15:06:45.558685216+02:00",
+    "transit": "2024-06-01T08:46:24.127240105+02:00"
   },
   "day": {
     "length": 59391240039680,
@@ -46,13 +50,15 @@ Astrolaunch does not use configuration files. Everything a run needs is supplied
 
 ### Events
 
-An event selector points into the astro data above; the source must be `sun` or `moon`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.nadir`, `moon.rise`, `moon.set`.
+An event selector points into the astro data above; the source must be `sun` or `moon`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`.
+
+Blue hour is the interval between -4 and -6 degrees of solar altitude. `sun.blue_hour` is its evening start (the sun falls through -4 degrees) and `sun.blue_hour_end` its morning end (the sun rises through -4 degrees); the other edges are `sun.dusk` and `sun.dawn`. `moon.transit` is the moon's highest altitude of the date and `moon.nadir` its lowest; unlike moonrise and moonset they also exist when the moon stays above or below the horizon all day.
 
 An event that does not happen on a given date and location (an astronomical night in midsummer, a sunrise in polar night) has no time: it is omitted from `calc` output, and `astrolaunch list` prints only the keys that are available for the current date and location.
 
 `calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events. Only the selected events are printed. Without `-e`, every available event is printed.
 
-`-g/--graph` prints an ASCII timeline instead of JSON: every event gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day.
+`-g/--graph` prints an ASCII timeline instead of JSON: every event gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that have no time for the date or location, such as an astronomical night in summer, are not drawn; they are listed as `unavailable on this date` below the axis when the full catalog or an explicit `-e` requests them.
 
 ### Range
 

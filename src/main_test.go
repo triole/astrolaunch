@@ -227,7 +227,7 @@ func TestCalcGraphCLI(t *testing.T) {
 	if os.Getenv(helperEnv) == "1" {
 		os.Args = []string{
 			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
-			"-g", "-e", "sun.dawn", "-e", "sun.dusk",
+			"-g", "-e", "sun.dawn", "-e", "sun.dusk", "-e", "sun.night",
 		}
 		main()
 		os.Exit(0)
@@ -256,6 +256,9 @@ func TestCalcGraphCLI(t *testing.T) {
 	}
 	if strings.Contains(text, "sun.rise") {
 		t.Fatalf("graph ignores the event filter:\n%s", text)
+	}
+	if !strings.Contains(text, "unavailable on this date: sun.night") {
+		t.Fatalf("graph does not report the unavailable event:\n%s", text)
 	}
 }
 

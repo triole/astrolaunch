@@ -2,8 +2,12 @@ package calc
 
 import (
 	"errors"
+	"math"
+	"sort"
 	"testing"
 	"time"
+
+	"github.com/sixdouglas/suncalc"
 )
 
 func TestParseSelector(t *testing.T) {
@@ -188,5 +192,128 @@ func TestGetTimeReportsUnavailableEvents(t *testing.T) {
 	}
 	if _, err := c.GetTime("sun.dawn"); err != nil {
 		t.Fatalf("GetTime(sun.dawn) error = %v, want nil", err)
+	}
+}
+
+func TestEventSelectors(t *testing.T) {
+	selectors := EventSelectors()
+	if len(selectors) != len(validSunEvents)+len(validMoonEvents) {
+		t.Fatalf("EventSelectors returned %d selectors, want %d", len(selectors), len(validSunEvents)+len(validMoonEvents))
+	}
+	if !sort.StringsAreSorted(selectors) {
+		t.Fatalf("EventSelectors is not sorted: %v", selectors)
+	}
+	for _, selector := range selectors {
+		if _, _, err := ParseSelector(selector); err != nil {
+			t.Fatalf("EventSelectors returned %q: %v", selector, err)
+		}
+	}
+	seen := make(map[string]bool, len(selectors))
+	for _, selector := range selectors {
+		seen[selector] = true
+	}
+	if !seen["sun.night"] || !seen["moon.rise"] {
+		t.Fatalf("EventSelectors is missing catalog entries: %v", selectors)
+	}
+}
+
+func TestBlueHourBracketsGoldenHourAndCivilTwilight(t *testing.T) {
+	const lat, lon = 52.52, 13.4
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := Init(date, lat, lon)
+
+	blueHour, ok := c.Sun["blue_hour"]
+	if !ok {
+		t.Fatal("sun.blue_hour is unavailable")
+	}
+	blueHourEnd, ok := c.Sun["blue_hour_end"]
+	if !ok {
+		t.Fatal("sun.blue_hour_end is unavailable")
+	}
+
+	// Evening blue hour runs from golden hour to civil dusk; the morning one
+	// from civil dawn to sunrise.
+	if !blueHour.After(c.Sun["golden_hour"]) || !blueHour.Before(c.Sun["dusk"]) {
+		t.Fatalf("sun.blue_hour %s is not between golden hour and dusk", blueHour)
+	}
+	if !blueHourEnd.After(c.Sun["dawn"]) || !blueHourEnd.Before(c.Sun["rise"]) {
+		t.Fatalf("sun.blue_hour_end %s is not between dawn and sunrise", blueHourEnd)
+	}
+
+	for _, at := range []time.Time{blueHour, blueHourEnd} {
+		altitude := suncalc.GetPosition(at, lat, lon).Altitude * 180 / math.Pi
+		if math.Abs(altitude-blueHourAngle) > 0.01 {
+			t.Fatalf("blue hour altitude = %.4f, want %.1f", altitude, blueHourAngle)
+		}
+	}
+}
+
+func TestBlueHourAbsentInPolarConditions(t *testing.T) {
+	tests := []struct {
+		name string
+		date time.Time
+	}{
+		{name: "midnight sun", date: time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)},
+		{name: "polar night", date: time.Date(2024, 12, 21, 0, 0, 0, 0, time.UTC)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Init(tc.date, 78.22, 15.65)
+			for _, key := range []string{"blue_hour", "blue_hour_end"} {
+				if _, ok := c.Sun[key]; ok {
+					t.Fatalf("sun.%s is reported at Svalbard on %s", key, tc.date.Format("2006-01-02"))
+				}
+			}
+		})
+	}
+}
+
+func TestMoonCulminations(t *testing.T) {
+	const lat, lon = 52.52, 13.4
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := Init(date, lat, lon)
+
+	transit, ok := c.Moon["transit"]
+	if !ok {
+		t.Fatal("moon.transit is unavailable")
+	}
+	nadir, ok := c.Moon["nadir"]
+	if !ok {
+		t.Fatal("moon.nadir is unavailable")
+	}
+	for name, at := range map[string]time.Time{"transit": transit, "nadir": nadir} {
+		if at.Before(date) || !at.Before(date.Add(24*time.Hour)) {
+			t.Fatalf("moon.%s %s is outside %s", name, at, date.Format("2006-01-02"))
+		}
+	}
+
+	altitude := func(at time.Time) float64 {
+		return suncalc.GetMoonPosition(at, lat, lon).Altitude
+	}
+	if altitude(transit) <= altitude(transit.Add(time.Minute)) ||
+		altitude(transit) <= altitude(transit.Add(-time.Minute)) {
+		t.Fatalf("moon.transit %s is not a local maximum", transit)
+	}
+	if altitude(nadir) >= altitude(nadir.Add(time.Minute)) ||
+		altitude(nadir) >= altitude(nadir.Add(-time.Minute)) {
+		t.Fatalf("moon.nadir %s is not a local minimum", nadir)
+	}
+
+	// The culmination must also be the global extreme of the sampled day.
+	for at := date; at.Before(date.Add(24 * time.Hour)); at = at.Add(10 * time.Minute) {
+		if got := altitude(at); got > altitude(transit)+1e-4 {
+			t.Fatalf("altitude at %s exceeds moon.transit %s", at, transit)
+		}
+		if got := altitude(at); got < altitude(nadir)-1e-4 {
+			t.Fatalf("altitude at %s falls below moon.nadir %s", at, nadir)
+		}
+	}
+
+	diff := transit.Sub(nadir)
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff < 11*time.Hour || diff > 14*time.Hour {
+		t.Fatalf("transit and nadir are %s apart, want roughly half a lunar day", diff)
 	}
 }
