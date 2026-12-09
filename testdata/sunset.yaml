@@ -1,9 +1,0 @@
-{
-  "name": "sunset on",
-  "events": ["sun.set"],
-  "range": {
-    "pre": "2m",
-    "post": "1h"
-  },
-  "exec": [["echo", "sleep tight"]]
-}
