@@ -39,7 +39,8 @@ func Render(c calc.Calc, requested []string) string {
 	return render(c, requested, 0)
 }
 
-// RenderWidth draws a diagram with an explicit plot width in columns.
+// RenderWidth draws a diagram with an explicit plot width in columns. Widths
+// below minPlotWidth are clamped, so the axis labels always fit.
 func RenderWidth(c calc.Calc, requested []string, width int) string {
 	return render(c, requested, width)
 }
@@ -52,6 +53,9 @@ func render(c calc.Calc, requested []string, width int) string {
 	}
 	if width <= 0 {
 		width = plotWidthFor(terminalWidth(), events)
+	}
+	if width < minPlotWidth {
+		width = minPlotWidth
 	}
 	unavailable := unavailableEvents(c, requested)
 

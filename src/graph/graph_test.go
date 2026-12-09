@@ -273,6 +273,15 @@ func TestRenderOmitsCalculationTimeOutsideDay(t *testing.T) {
 	}
 }
 
+func TestRenderWidthClampsToMinimum(t *testing.T) {
+	want := RenderWidth(testCalc(), testSelectors, minPlotWidth)
+	for _, width := range []int{1, 2, 3, 4, minPlotWidth - 1} {
+		if got := RenderWidth(testCalc(), testSelectors, width); got != want {
+			t.Fatalf("RenderWidth(..., %d) differs from the minimum-width output", width)
+		}
+	}
+}
+
 func TestRenderWidth(t *testing.T) {
 	const width = 100
 	out := RenderWidth(testCalc(), testSelectors, width)
