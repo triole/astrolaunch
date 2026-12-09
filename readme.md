@@ -78,6 +78,8 @@ A sun or moon event that does not happen on a given date and location (an astron
 
 `-g/--graph` prints an ASCII timeline instead of JSON: every event gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that have no time for the date or location, such as an astronomical night in summer, are not drawn; they are listed as `unavailable on this date` below the axis when the full catalog or an explicit `-e` requests them. The next upcoming season events are printed under the diagram as `next season.<event>` (one line per available selector), regardless of the diagram's date.
 
+`-t/--table` prints the calculation as a text table sorted by occurrence instead of JSON. Sun, moon, and season events share one table, so upcoming season instants appear after the daily events. It respects `-e`; with `-r` each day gets its own table. `--graph` and `--table` are mutually exclusive.
+
 ### Range
 
 `-p/--pre` is how long before the event a command may run, and `-q/--post` is how long after it may still run. Values are duration strings such as `1h`, `30m`, or `120s`. Defaults are `2m` and `5m`.
@@ -108,6 +110,7 @@ astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun.dawn -e sun.dusk
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -g
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3 -g -e sun.rise -e sun.set
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -e season.summer_solstice
+astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -t -e sun.rise -e sun.set
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
@@ -143,7 +146,6 @@ Flags:
       --log-color="auto"       when to use colors: auto, always, never
       --log-json               enable json log, instead of text one
   -n, --dry-run                dry run, do not execute child commands
-  -t, --exec-timeout="120s"    timeout for each executed command
 
 Commands:
   calc       print astro calculation for a certain date

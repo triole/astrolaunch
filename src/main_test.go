@@ -146,7 +146,7 @@ func TestListStdoutHasOnlyKeys(t *testing.T) {
 
 func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_CALC_HELPER") == "1" {
-		os.Args = []string{"astrolaunch", "calc", "-t", "nope", "-d", "20241112"}
+		os.Args = []string{"astrolaunch", "calc", "-d", "20241112"}
 		main()
 		os.Exit(0)
 	}
@@ -413,5 +413,45 @@ func TestParseExecTimeout(t *testing.T) {
 		if _, err := parseExecTimeout(value); err == nil {
 			t.Fatalf("parseExecTimeout(%q) succeeded, want error", value)
 		}
+	}
+}
+
+func TestCalcTableCLI(t *testing.T) {
+	const helperEnv = "ASTROLAUNCH_CALC_TABLE_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
+			"-t", "-e", "sun.dawn", "-e", "moon.rise", "-e", "season.solstice",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcTableCLI$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+
+	text := string(out)
+	if json.Valid(out) {
+		t.Fatalf("calc -t printed JSON instead of a table:\n%s", text)
+	}
+	for _, want := range []string{"EVENT", "TIME", "moon.rise", "sun.dawn", "season.solstice"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("table missing %q:\n%s", want, text)
+		}
+	}
+	order := []string{"moon.rise", "sun.dawn", "season.solstice"}
+	previous := -1
+	for _, selector := range order {
+		index := strings.Index(text, selector)
+		if index < previous {
+			t.Fatalf("table is not sorted by occurrence:\n%s", text)
+		}
+		previous = index
 	}
 }
