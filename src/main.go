@@ -368,7 +368,10 @@ func execOperations(
 	if err := conf.ValidateRange("post", post); err != nil {
 		return nil, err
 	}
-	eventList := append([]string(nil), events...)
+	eventList, err := calc.ExpandSelectors(events)
+	if err != nil {
+		return nil, err
+	}
 	ops := make([]conf.Operation, 0, len(cmds))
 	for i, raw := range cmds {
 		argv, err := splitCommand(raw)
@@ -408,12 +411,8 @@ func validateCalcEvents(events []string) error {
 }
 
 func validateSelectors(events []string) error {
-	for _, event := range events {
-		if _, _, err := calc.ParseSelector(event); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := calc.ExpandSelectors(events)
+	return err
 }
 
 // filterCalcEvents keeps only the selected astro events in a calculation. The
@@ -423,10 +422,14 @@ func filterCalcEvents(c calc.Calc, selectors []string) calc.Calc {
 	if len(selectors) == 0 {
 		return c
 	}
+	expanded, err := calc.ExpandSelectors(selectors)
+	if err != nil {
+		return c
+	}
 	sun := make(map[string]time.Time, len(c.Sun))
 	moon := make(map[string]time.Time, len(c.Moon))
 	season := make(map[string]time.Time, len(c.Season))
-	for _, selector := range selectors {
+	for _, selector := range expanded {
 		source, event, err := calc.ParseSelector(selector)
 		if err != nil {
 			continue

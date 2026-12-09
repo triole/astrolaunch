@@ -838,3 +838,51 @@ func TestLunarLibrationExtremes(t *testing.T) {
 		})
 	}
 }
+
+func TestExpandSelector(t *testing.T) {
+	tests := []struct {
+		source string
+		count  int
+	}{
+		{source: "sun", count: len(validSunEvents)},
+		{source: "moon", count: len(validMoonEvents)},
+		{source: "season", count: len(validSeasonEvents)},
+		{source: "Sun", count: len(validSunEvents)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.source, func(t *testing.T) {
+			expanded, err := ExpandSelector(tc.source)
+			if err != nil {
+				t.Fatalf("ExpandSelector(%q) error: %v", tc.source, err)
+			}
+			if len(expanded) != tc.count {
+				t.Fatalf("ExpandSelector(%q) returned %d selectors, want %d", tc.source, len(expanded), tc.count)
+			}
+			prefix := strings.ToLower(tc.source) + "."
+			for _, selector := range expanded {
+				if !strings.HasPrefix(selector, prefix) {
+					t.Fatalf("ExpandSelector(%q) returned %q", tc.source, selector)
+				}
+			}
+		})
+	}
+
+	concrete, err := ExpandSelector("Sun.dawn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(concrete) != 1 || concrete[0] != "Sun.dawn" {
+		t.Fatalf("concrete expansion = %v", concrete)
+	}
+	if _, err := ExpandSelector("mars"); err == nil {
+		t.Fatal("ExpandSelector(mars) succeeded, want error")
+	}
+
+	expanded, err := ExpandSelectors([]string{"sun", "sun", "sun.dawn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(expanded) != len(validSunEvents) {
+		t.Fatalf("deduplicated expansion has %d selectors, want %d", len(expanded), len(validSunEvents))
+	}
+}

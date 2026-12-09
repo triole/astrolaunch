@@ -34,7 +34,7 @@ type cliOptions struct {
 	Calc     struct {
 		Date     string   `help:"print astro calculation for a certain date, format: YYYYMMDD" short:"d"`
 		Range    int      `help:"range of days, astro calculation for multiple days" short:"r"`
-		Event    []string `help:"astro event to print, repeatable (default: all available events)" short:"e"`
+		Event    []string `help:"astro event or source to print, repeatable (default: all available events)" short:"e"`
 		Location string   `help:"location as lat:lon; defaults to the system timezone" short:"l"`
 		Graph    bool     `help:"print a graph of the event times over each day" short:"g" xor:"output"`
 		Table    bool     `help:"print a table of events sorted by time" short:"t" xor:"output"`
@@ -42,7 +42,7 @@ type cliOptions struct {
 
 	Exec struct {
 		Cmd         []string `help:"command line to run; quote the whole command and repeat --cmd for multiple operations" short:"x" sep:"none"`
-		Event       []string `help:"astro event at which exec should trigger, repeat for multiple events (required)" short:"e"`
+		Event       []string `help:"astro event or source at which exec should trigger, repeat for multiple events (required)" short:"e"`
 		Location    string   `help:"location as lat:lon; defaults to the system timezone" short:"l"`
 		Pre         string   `help:"pre range" short:"p" default:"2m"`
 		Post        string   `help:"post range" short:"q" default:"5m"`

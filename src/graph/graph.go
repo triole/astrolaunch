@@ -13,9 +13,8 @@ import (
 )
 
 const (
-	// plotWidth is the number of columns between 00:00 and 24:00. With five
-	// axis labels it keeps the chart readable in a default terminal.
-	plotWidth = 60
+	// DefaultWidth is the number of columns between 00:00 and 24:00.
+	DefaultWidth = 60
 	// tickCount is the number of axis intervals, one label every six hours.
 	tickCount = 4
 	// marker is the glyph placed at an event time.
@@ -36,11 +35,27 @@ type Event struct {
 // dropped: pass the selectors the calculation was asked for, or nil to report
 // against the full event catalog.
 func Render(c calc.Calc, requested []string) string {
+	return render(c, requested, 0)
+}
+
+// RenderWidth draws a diagram with an explicit plot width in columns.
+func RenderWidth(c calc.Calc, requested []string, width int) string {
+	return render(c, requested, width)
+}
+
+func render(c calc.Calc, requested []string, width int) string {
 	events := eventsOf(c)
+	if now, ok := currentTimeMarker(c); ok {
+		events = append(events, Event{Selector: "NOW", At: now})
+	}
+	if width <= 0 {
+		width = plotWidthFor(terminalWidth(), events)
+	}
 	unavailable := unavailableEvents(c, requested)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "astro event times %s\n", dayOf(c, events).Format("2006-01-02"))
+	writeNextTable(&b, nextEvents(c))
 	if len(events) == 0 {
 		b.WriteString("no daily events for this date\n")
 	} else {
@@ -65,7 +80,7 @@ func Render(c calc.Calc, requested []string) string {
 		gutter := nameWidth + 2 + len("15:04") + 2
 
 		for _, ev := range events {
-			row := plotRow(ev.At)
+			row := plotRow(ev.At, eventGlyph(ev), width)
 			fmt.Fprintf(
 				&b, "%-*s  %s  %s\n",
 				nameWidth, ev.Selector, ev.At.Format("15:04"), row,
@@ -73,16 +88,15 @@ func Render(c calc.Calc, requested []string) string {
 		}
 
 		b.WriteString(strings.Repeat(" ", gutter))
-		b.WriteString(axisLine())
+		b.WriteString(axisLine(width))
 		b.WriteString("\n")
 		b.WriteString(strings.Repeat(" ", gutter))
-		b.WriteString(axisLabels())
+		b.WriteString(axisLabels(width))
 		b.WriteString("\n")
 	}
 	if len(unavailable) > 0 {
 		writeUnavailable(&b, unavailable)
 	}
-	writeNext(&b, c)
 	return b.String()
 }
 
@@ -163,9 +177,51 @@ func nextEvents(c calc.Calc) []Event {
 	return events
 }
 
-// writeNext lists events outside the day, sorted by occurrence.
-func writeNext(b *strings.Builder, c calc.Calc) {
-	events := nextEvents(c)
+// minPlotWidth keeps the five six-hour axis labels from colliding.
+const minPlotWidth = 32
+
+// plotWidthFor fits the plot into the terminal, leaving room for the event
+// label and time columns and the closing border.
+func plotWidthFor(columns int, events []Event) int {
+	if columns <= 0 {
+		return DefaultWidth
+	}
+	nameWidth := 0
+	for _, ev := range events {
+		if len(ev.Selector) > nameWidth {
+			nameWidth = len(ev.Selector)
+		}
+	}
+	gutter := nameWidth + 2 + len("15:04") + 2
+	width := columns - gutter - 1
+	if width < minPlotWidth {
+		width = minPlotWidth
+	}
+	return width
+}
+
+// currentTimeMarker returns the calculation timestamp when it falls inside the
+// displayed day.
+func currentTimeMarker(c calc.Calc) (time.Time, bool) {
+	start, end := c.DayWindow()
+	now := c.Time.Time
+	if start.IsZero() || now.IsZero() || now.Before(start) || !now.Before(end) {
+		return time.Time{}, false
+	}
+	return now, true
+}
+
+// eventGlyph distinguishes the current-time marker from event markers.
+func eventGlyph(ev Event) rune {
+	if ev.Selector == "NOW" {
+		return '@'
+	}
+	return marker
+}
+
+// writeNextTable prints the events that are not drawn on the day axis, sorted
+// by occurrence, above the diagram.
+func writeNextTable(b *strings.Builder, events []Event) {
 	if len(events) == 0 {
 		return
 	}
@@ -175,15 +231,19 @@ func writeNext(b *strings.Builder, c calc.Calc) {
 		}
 		return events[i].At.Before(events[j].At)
 	})
-	width := 0
+
+	b.WriteString("events not in graph:\n")
+	width := len("EVENT")
 	for _, ev := range events {
 		if len(ev.Selector) > width {
 			width = len(ev.Selector)
 		}
 	}
+	fmt.Fprintf(b, "%-*s  %s\n", width, "EVENT", "TIME")
 	for _, ev := range events {
-		fmt.Fprintf(b, "next %-*s  %s\n", width, ev.Selector, ev.At.Format("2006-01-02 15:04"))
+		fmt.Fprintf(b, "%-*s  %s\n", width, ev.Selector, ev.At.Format("2006-01-02 15:04:05"))
 	}
+	b.WriteString("\n")
 }
 
 // unavailableEvents returns the requested selectors that have no time in c.
@@ -194,6 +254,8 @@ func unavailableEvents(c calc.Calc, requested []string) []string {
 	candidates := requested
 	if len(candidates) == 0 {
 		candidates = calc.EventSelectors()
+	} else if expanded, err := calc.ExpandSelectors(candidates); err == nil {
+		candidates = expanded
 	}
 
 	seen := make(map[string]struct{}, len(candidates))
@@ -251,17 +313,17 @@ func dayOf(c calc.Calc, events []Event) time.Time {
 
 // plotRow returns one event row: a border, guides at the intermediate ticks,
 // and the event marker at its position on the day.
-func plotRow(at time.Time) string {
-	row := make([]rune, plotWidth+1)
+func plotRow(at time.Time, glyph rune, width int) string {
+	row := make([]rune, width+1)
 	for i := range row {
 		row[i] = ' '
 	}
 	for i := 1; i < tickCount; i++ {
-		row[i*plotWidth/tickCount] = guide
+		row[i*width/tickCount] = guide
 	}
 	row[0] = '|'
-	row[plotWidth] = '|'
-	row[column(at)] = marker
+	row[width] = '|'
+	row[column(at, width)] = glyph
 	return string(row)
 }
 
@@ -272,40 +334,40 @@ func clockSeconds(at time.Time) int {
 
 // column maps the clock time of at to a plot column. Seconds are included so
 // events a few minutes apart stay individually visible where width permits.
-func column(at time.Time) int {
+func column(at time.Time, width int) int {
 	seconds := clockSeconds(at)
-	col := seconds * plotWidth / (24 * 60 * 60)
+	col := seconds * width / (24 * 60 * 60)
 	if col < 0 {
 		return 0
 	}
-	if col > plotWidth {
-		return plotWidth
+	if col > width {
+		return width
 	}
 	return col
 }
 
 // axisLine draws the borders and ticks that frame the plot.
-func axisLine() string {
-	line := make([]rune, plotWidth+1)
+func axisLine(width int) string {
+	line := make([]rune, width+1)
 	for i := range line {
 		line[i] = ' '
 	}
 	for i := 0; i <= tickCount; i++ {
-		line[i*plotWidth/tickCount] = '|'
+		line[i*width/tickCount] = '|'
 	}
 	return string(line)
 }
 
 // axisLabels renders the 00:00, 06:00, 12:00, 18:00 and 24:00 labels below the
 // axis, centered on their ticks and kept inside the plot bounds.
-func axisLabels() string {
-	line := make([]rune, plotWidth+1)
+func axisLabels(width int) string {
+	line := make([]rune, width+1)
 	for i := range line {
 		line[i] = ' '
 	}
 	for i := 0; i <= tickCount; i++ {
 		label := []rune(fmt.Sprintf("%02d:00", i*24/tickCount))
-		pos := i*plotWidth/tickCount - len(label)/2
+		pos := i*width/tickCount - len(label)/2
 		if pos < 0 {
 			pos = 0
 		}

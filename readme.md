@@ -82,7 +82,7 @@ Astrolaunch does not use configuration files. Everything a run needs is supplied
 
 ### Events
 
-An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`, `moon.perigee`, `moon.apogee`, `moon.eclipse_*`, `moon.libration_*`, `season.equinox`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
+An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. A bare source (`sun`, `moon`, `season`) selects every event of that source, so `-e sun` is shorthand for all `sun.*` keys. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`, `moon.perigee`, `moon.apogee`, `moon.eclipse_*`, `moon.libration_*`, `season.equinox`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
 
 Lunar phases (`moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`), apsides (`moon.perigee`, `moon.apogee`), eclipse contacts and libration extrema follow the same rule as every other event: the value is the occurrence on the calculated day, or the next occurrence when the event does not happen that day. Eclipse contacts are geocentric and therefore the same instant everywhere; `moon.eclipse_maximum` plus the penumbral, umbral and total start/end keys describe the eclipse, and visibility at the observer is not filtered. Libration keys are geocentric optical extrema; diurnal topocentric libration is not modelled. Lunar occultations of stars or planets are not included because they require a target catalog.
 
@@ -94,9 +94,9 @@ Season instants are derived from a truncated VSOP87 solar model. Cardinal points
 
 Every selector is always present in `calc` output. When an event does not happen on the calculated date and location (an astronomical night in midsummer, a sunrise in polar night), its value is the next occurrence after the calculation time; the date in the value tells you which day it belongs to. `astrolaunch list` therefore always prints the full catalog.
 
-`calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events. Only the selected events are printed. Without `-e`, every event is printed.
+`calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events or sources. Only the selected events are printed. Without `-e`, every event is printed.
 
-`-g/--graph` prints an ASCII timeline instead of JSON: every event that occurs on the calculated day gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that do not occur on that day, including later season instants, are listed below the axis as `next <selector> <date>` in occurrence order.
+`-g/--graph` prints an ASCII timeline instead of JSON: every event that occurs on the calculated day gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that do not occur on that day, including later season instants, are listed in an `events not in graph` table above the diagram, sorted by occurrence, with `EVENT` and `TIME` columns. The plot width follows the terminal width when stdout is a terminal (or `COLUMNS` is set), and falls back to 60 columns for pipes and files. A `NOW` row with an `@` marker shows the calculation timestamp on the timeline when it falls inside the displayed day.
 
 `-t/--table` prints the calculation as a text table sorted by occurrence instead of JSON. Every event is listed, including next occurrences when an event is not on the calculated day. Sun, moon, and season events share one table. It respects `-e`; with `-r` each day gets its own table. `--graph` and `--table` are mutually exclusive.
 
@@ -108,7 +108,7 @@ If astrolaunch starts two minutes before `sun.dusk`, a command for `sun.dusk` ru
 
 ### Exec
 
-`exec` takes one or more events with `-e/--event`. Repeat the flag for multiple events. The command runs once when any of the event windows matches. An event that does not occur today resolves to its next occurrence, so `-w` can wait for it as long as `--max` permits.
+`exec` takes one or more events with `-e/--event`. Repeat the flag for multiple events or sources. A bare source expands to every event of that source, and the command runs once when any of the windows matches. An event that does not occur today resolves to its next occurrence, so `-w` can wait for it as long as `--max` permits.
 
 Commands are given with `--cmd`. Repeat `--cmd` to run multiple commands as separate operations at the same events. Each value is split into argv as follows: single and double quotes group arguments; outside quotes a backslash escapes whitespace, a quote, or another backslash; inside double quotes it escapes `\"` and `\\`; other backslashes are literal. Astrolaunch does not expand variables or globs and does not run a shell, so `;`, `|`, and `&&` are ordinary arguments. Use `--cmd 'sh -c "..."'` when you need shell features. Quote the whole command so its arguments are not parsed as astrolaunch flags.
 
@@ -127,6 +127,7 @@ Live calculations derive their calendar date from the configured longitude (`lon
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun.dawn -e sun.dusk
+astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -g
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3 -g -e sun.rise -e sun.set
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -e season.summer_solstice

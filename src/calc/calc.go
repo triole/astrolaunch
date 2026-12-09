@@ -64,6 +64,51 @@ func EventSelectors() []string {
 	return selectors
 }
 
+var validSources = map[string]struct{}{
+	"sun": {}, "moon": {}, "season": {},
+}
+
+// ExpandSelector resolves a bare source name to every selector of that source.
+// A concrete selector is returned unchanged. Use ExpandSelectors for a list.
+func ExpandSelector(selector string) ([]string, error) {
+	if _, ok := validSources[strings.ToLower(selector)]; ok {
+		prefix := strings.ToLower(selector) + "."
+		all := EventSelectors()
+		expanded := make([]string, 0, len(all))
+		for _, candidate := range all {
+			if strings.HasPrefix(candidate, prefix) {
+				expanded = append(expanded, candidate)
+			}
+		}
+		return expanded, nil
+	}
+	if _, _, err := ParseSelector(selector); err != nil {
+		return nil, err
+	}
+	return []string{selector}, nil
+}
+
+// ExpandSelectors resolves source filters and removes duplicates while keeping
+// the first occurrence order.
+func ExpandSelectors(selectors []string) ([]string, error) {
+	expanded := make([]string, 0, len(selectors))
+	seen := make(map[string]struct{}, len(selectors))
+	for _, selector := range selectors {
+		matches, err := ExpandSelector(selector)
+		if err != nil {
+			return nil, err
+		}
+		for _, match := range matches {
+			if _, ok := seen[match]; ok {
+				continue
+			}
+			seen[match] = struct{}{}
+			expanded = append(expanded, match)
+		}
+	}
+	return expanded, nil
+}
+
 // ParseSelector splits an astro selector into its source and event key. It
 // validates the selector shape, source, and event key, but not whether the
 // event is available for a particular date or location.

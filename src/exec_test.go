@@ -12,6 +12,8 @@ func TestValidateExecEvents(t *testing.T) {
 	}{
 		{name: "empty", wantErr: true},
 		{name: "valid", events: []string{"sun.dawn"}},
+		{name: "source", events: []string{"sun"}},
+		{name: "moon source", events: []string{"moon"}},
 		{name: "unknown source", events: []string{"mars.dawn"}, wantErr: true},
 		{name: "unknown event", events: []string{"sun.nope"}, wantErr: true},
 		{name: "missing source", events: []string{"dawn"}, wantErr: true},

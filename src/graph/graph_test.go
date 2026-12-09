@@ -25,7 +25,7 @@ func testCalc() calc.Calc {
 }
 
 func TestRenderMarksEveryEvent(t *testing.T) {
-	out := Render(testCalc(), testSelectors)
+	out := RenderWidth(testCalc(), testSelectors, DefaultWidth)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 
 	if !strings.HasPrefix(lines[0], "astro event times 2024-06-01") {
@@ -54,8 +54,8 @@ func TestRenderMarksEveryEvent(t *testing.T) {
 			t.Fatalf("row %d = %q, want time %q", i, line, tc.clock)
 		}
 		plot := []rune(line[gutter:])
-		if len(plot) != plotWidth+1 {
-			t.Fatalf("row %d plot width = %d, want %d", i, len(plot), plotWidth+1)
+		if len(plot) != DefaultWidth+1 {
+			t.Fatalf("row %d plot width = %d, want %d", i, len(plot), DefaultWidth+1)
 		}
 		if plot[tc.column] != marker {
 			t.Fatalf(
@@ -69,7 +69,7 @@ func TestRenderMarksEveryEvent(t *testing.T) {
 }
 
 func TestRenderAxis(t *testing.T) {
-	out := Render(testCalc(), testSelectors)
+	out := RenderWidth(testCalc(), testSelectors, DefaultWidth)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	axis := lines[len(lines)-2]
 	labels := lines[len(lines)-1]
@@ -92,7 +92,7 @@ func TestRenderAxis(t *testing.T) {
 func TestRenderEmptyCalculation(t *testing.T) {
 	var c calc.Calc
 	c.Time.Time = time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
-	out := Render(c, nil)
+	out := RenderWidth(c, nil, DefaultWidth)
 	if !strings.Contains(out, "astro event times 2024-06-01") {
 		t.Fatalf("empty graph header missing:\n%s", out)
 	}
@@ -117,7 +117,7 @@ func TestColumnClampsToDay(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := column(tc.at); got != tc.want {
+			if got := column(tc.at, DefaultWidth); got != tc.want {
 				t.Fatalf("column(%s) = %d, want %d", tc.at, got, tc.want)
 			}
 		})
@@ -141,7 +141,7 @@ func TestRenderOrdersByClockAcrossMidnight(t *testing.T) {
 		"dawn":  time.Date(2024, 6, 1, 0, 49, 0, 0, time.UTC),
 	}
 
-	lines := strings.Split(strings.TrimSuffix(Render(c, []string{"sun.dawn", "sun.nadir"}), "\n"), "\n")
+	lines := strings.Split(strings.TrimSuffix(RenderWidth(c, []string{"sun.dawn", "sun.nadir"}, DefaultWidth), "\n"), "\n")
 	if !strings.HasPrefix(lines[1], "sun.dawn") {
 		t.Fatalf("first row = %q, want sun.dawn", lines[1])
 	}
@@ -158,7 +158,7 @@ func TestRenderReportsUnavailableEvents(t *testing.T) {
 		t.Fatalf("available events were reported as unavailable:\n%s", all)
 	}
 
-	selected := Render(c, []string{"sun.dawn", "sun.night"})
+	selected := RenderWidth(c, []string{"sun.dawn", "sun.night"}, DefaultWidth)
 	want := "unavailable on this date: sun.night\n"
 	if !strings.Contains(selected, want) {
 		t.Fatalf("selected unavailable event missing from %q:\n%s", want, selected)
@@ -167,7 +167,7 @@ func TestRenderReportsUnavailableEvents(t *testing.T) {
 		t.Fatalf("graph reports events that were not requested:\n%s", selected)
 	}
 
-	catalog := Render(c, nil)
+	catalog := RenderWidth(c, nil, DefaultWidth)
 	for _, want := range []string{"sun.night", "sun.night_end", "moon.set"} {
 		if !strings.Contains(catalog, want) {
 			t.Fatalf("catalog check missing %q:\n%s", want, catalog)
@@ -184,7 +184,7 @@ func TestRenderShowsNextSeason(t *testing.T) {
 		"summer_solstice":      time.Date(2025, 6, 21, 2, 42, 0, 0, time.UTC),
 	}
 
-	out := Render(c, nil)
+	out := RenderWidth(c, nil, DefaultWidth)
 	previous := -1
 	for _, want := range []struct {
 		key  string
@@ -195,7 +195,7 @@ func TestRenderShowsNextSeason(t *testing.T) {
 		{key: "winter_solstice", when: "2024-12-21 09:21"},
 		{key: "summer_solstice", when: "2025-06-21 02:42"},
 	} {
-		selector := "next season." + want.key
+		selector := "season." + want.key
 		index := strings.Index(out, selector)
 		if index < 0 {
 			t.Fatalf("graph missing %q:\n%s", selector, out)
@@ -211,5 +211,77 @@ func TestRenderShowsNextSeason(t *testing.T) {
 		if !strings.Contains(out[index:index+lineEnd], want.when) {
 			t.Fatalf("season %q is missing %q:\n%s", selector, want.when, out)
 		}
+	}
+}
+
+func TestRenderMarksCurrentTime(t *testing.T) {
+	now := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
+	c := calc.Init(now, 52.52, 13.4)
+
+	out := RenderWidth(c, nil, DefaultWidth)
+	if !strings.Contains(out, "NOW") {
+		t.Fatalf("graph does not mark the current time:\n%s", out)
+	}
+	if !strings.Contains(out, "@") {
+		t.Fatalf("graph current-time marker glyph missing:\n%s", out)
+	}
+}
+
+func TestRenderOmitsCurrentTimeOutsideDay(t *testing.T) {
+	now := time.Date(2024, 6, 2, 1, 0, 0, 0, time.UTC)
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := calc.InitAt(now, date, 52.52, 13.4)
+
+	if strings.Contains(RenderWidth(c, nil, DefaultWidth), "NOW") {
+		t.Fatalf("graph marks a current time outside the displayed day:\n%s", RenderWidth(c, nil, DefaultWidth))
+	}
+}
+
+func TestRenderWidth(t *testing.T) {
+	const width = 100
+	out := RenderWidth(testCalc(), testSelectors, width)
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	axis := lines[len(lines)-2]
+
+	const gutter = 14 + 2 + 5 + 2
+	plot := []rune(axis[gutter:])
+	if len(plot) != width+1 {
+		t.Fatalf("plot width = %d, want %d", len(plot), width+1)
+	}
+	for _, tick := range []int{0, 25, 50, 75, 100} {
+		if plot[tick] != '|' {
+			t.Fatalf("tick at %d = %q, want '|'", tick, plot[tick])
+		}
+	}
+}
+
+func TestPlotWidthFor(t *testing.T) {
+	events := []Event{{Selector: "sun.rise"}}
+	tests := []struct {
+		columns int
+		want    int
+	}{
+		{columns: 0, want: DefaultWidth},
+		{columns: 100, want: 100 - (8 + 2 + 5 + 2) - 1},
+		{columns: 40, want: minPlotWidth},
+	}
+	for _, tc := range tests {
+		if got := plotWidthFor(tc.columns, events); got != tc.want {
+			t.Fatalf("plotWidthFor(%d) = %d, want %d", tc.columns, got, tc.want)
+		}
+	}
+}
+
+func TestRenderAutoWidth(t *testing.T) {
+	t.Setenv("COLUMNS", "120")
+	out := Render(testCalc(), testSelectors)
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	axis := lines[len(lines)-2]
+
+	const gutter = 14 + 2 + 5 + 2
+	plot := []rune(axis[gutter:])
+	// 120 columns, 23 for label/time, one closing border.
+	if len(plot) != 120-gutter {
+		t.Fatalf("auto plot width = %d, want %d", len(plot), 120-gutter)
 	}
 }

@@ -197,6 +197,14 @@ func TestFilterCalcEvents(t *testing.T) {
 			len(all.Sun), len(all.Moon), len(all.Season),
 		)
 	}
+
+	sunOnly := filterCalcEvents(c, []string{"sun"})
+	if len(sunOnly.Sun) != 2 || len(sunOnly.Moon) != 0 || len(sunOnly.Season) != 0 {
+		t.Fatalf(
+			"sun filter = sun %d/moon %d/season %d, want 2/0/0",
+			len(sunOnly.Sun), len(sunOnly.Moon), len(sunOnly.Season),
+		)
+	}
 }
 
 func TestCalcEventFilterCLI(t *testing.T) {
@@ -316,14 +324,20 @@ func TestCalcGraphCLI(t *testing.T) {
 	if strings.Contains(text, "sun.rise") {
 		t.Fatalf("graph ignores the event filter:\n%s", text)
 	}
-	if !strings.Contains(text, "next sun.night") {
+	if !strings.Contains(text, "events not in graph:") {
+		t.Fatalf("graph does not label the next-events table:\n%s", text)
+	}
+	if !strings.Contains(text, "sun.night") {
 		t.Fatalf("graph does not report the next sun.night occurrence:\n%s", text)
 	}
-	if !strings.Contains(text, "next season.winter_solstice") {
+	if !strings.Contains(text, "season.winter_solstice") {
 		t.Fatalf("graph does not show the next requested season event:\n%s", text)
 	}
-	if strings.Contains(text, "next season.equinox") {
+	if strings.Contains(text, "season.equinox") {
 		t.Fatalf("graph shows a season event excluded by the filter:\n%s", text)
+	}
+	if strings.Index(text, "events not in graph:") > strings.Index(text, "sun.dawn") {
+		t.Fatalf("next-events table is not above the graph:\n%s", text)
 	}
 }
 
@@ -452,5 +466,55 @@ func TestCalcTableCLI(t *testing.T) {
 			t.Fatalf("table is not sorted by occurrence:\n%s", text)
 		}
 		previous = index
+	}
+}
+
+func TestCalcSourceFilterCLI(t *testing.T) {
+	const helperEnv = "ASTROLAUNCH_CALC_SOURCE_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
+			"-e", "sun",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcSourceFilterCLI$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+
+	var got calc.Calc
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("calc stdout is not a calculation: %v\n%s", err, out)
+	}
+	if len(got.Sun) == 0 {
+		t.Fatal("sun filter returned no sun events")
+	}
+	if len(got.Moon) != 0 || len(got.Season) != 0 {
+		t.Fatalf("sun filter leaked moon/season events: moon %d/season %d", len(got.Moon), len(got.Season))
+	}
+}
+
+func TestExecSourceExpansion(t *testing.T) {
+	ops, err := execOperations([]string{"true"}, []string{"sun"}, "1m", "2h")
+	if err != nil {
+		t.Fatalf("execOperations error: %v", err)
+	}
+	if len(ops) != 1 || len(ops[0].Events) == 0 {
+		t.Fatalf("source operation = %+v", ops)
+	}
+	for _, event := range ops[0].Events {
+		if _, _, err := calc.ParseSelector(event); err != nil {
+			t.Fatalf("expanded event %q is invalid: %v", event, err)
+		}
+		if len(event) < 5 || event[:4] != "sun." {
+			t.Fatalf("expanded event %q is not a sun event", event)
+		}
 	}
 }
