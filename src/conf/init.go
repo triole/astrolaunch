@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// Init creates the in-memory configuration. Astrolaunch no longer reads
-// configuration files.
+// Init creates the in-memory runtime state used by the launch package.
 func Init(dryrun bool, lg *logger.Logger) (conf Conf) {
 	conf.SetNow(time.Now())
 	conf.Lg = lg
