@@ -56,13 +56,10 @@ func splitCommand(line string) ([]string, error) {
 				started = false
 			}
 		case c == '\\':
-			switch {
-			case i+1 >= len(line):
-				return nil, errors.New("unterminated escape at end of command")
-			case isEscapableOutsideQuotes(line[i+1]):
+			if i+1 < len(line) && isEscapableOutsideQuotes(line[i+1]) {
 				i++
 				current.WriteByte(line[i])
-			default:
+			} else {
 				current.WriteByte('\\')
 			}
 			started = true

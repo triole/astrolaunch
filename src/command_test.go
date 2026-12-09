@@ -90,7 +90,8 @@ func TestSplitCommand(t *testing.T) {
 		{name: "only whitespace", input: " \t\n", want: nil},
 		{name: "unterminated single quote", input: `echo 'hi`, wantErr: true},
 		{name: "unterminated double quote", input: `echo "hi`, wantErr: true},
-		{name: "trailing escape", input: `echo hi\`, wantErr: true},
+		{name: "trailing backslash is literal", input: `echo hi\`, want: []string{"echo", `hi\`}},
+		{name: "lone trailing backslash", input: `echo \`, want: []string{"echo", `\`}},
 	}
 
 	for _, tc := range tests {
