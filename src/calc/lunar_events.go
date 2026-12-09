@@ -288,3 +288,85 @@ func absDuration(value time.Duration) time.Duration {
 	}
 	return value
 }
+
+// lunarLatitude returns the Moon's ecliptic latitude in degrees.
+func lunarLatitude(at time.Time) float64 {
+	_, latitude, _ := lunarPosition(at)
+	return latitude
+}
+
+// lunarDeclination returns the Moon's declination in radians.
+func lunarDeclination(at time.Time) float64 {
+	longitude, latitude, _ := lunarPosition(at)
+	t := (julianDay(at) - 2451545.0) / 36525.0
+	obliquity := meanObliquity(t)
+	sine := math.Sin(latitude*radPerDegree)*math.Cos(obliquity) +
+		math.Cos(latitude*radPerDegree)*math.Sin(obliquity)*
+			math.Sin(longitude*radPerDegree)
+	return math.Asin(clamp(sine, -1, 1))
+}
+
+// addMoonNodes stores ecliptic node crossings that occur within the day.
+func addMoonNodes(moon tMoonLight, start, end time.Time) {
+	const step = 10 * time.Minute
+
+	from, to := start.Add(-step), end.Add(step)
+	previousTime, previous := from, lunarLatitude(from)
+	for at := from.Add(step); !at.After(to); at = at.Add(step) {
+		latitude := lunarLatitude(at)
+		if previous < 0 && latitude >= 0 {
+			crossing := refineLatitudeCrossing(previousTime, at)
+			if !crossing.Before(start) && !crossing.After(end) {
+				moon["node_north"] = toLocalTime(crossing)
+			}
+		}
+		if previous > 0 && latitude <= 0 {
+			crossing := refineLatitudeCrossing(previousTime, at)
+			if !crossing.Before(start) && !crossing.After(end) {
+				moon["node_south"] = toLocalTime(crossing)
+			}
+		}
+		previousTime, previous = at, latitude
+	}
+}
+
+// refineLatitudeCrossing narrows a latitude sign change to a second.
+func refineLatitudeCrossing(lo, hi time.Time) time.Time {
+	low := lunarLatitude(lo)
+	for hi.Sub(lo) > time.Second {
+		mid := lo.Add(hi.Sub(lo) / 2)
+		value := lunarLatitude(mid)
+		if (value < 0) == (low < 0) {
+			lo, low = mid, value
+		} else {
+			hi = mid
+		}
+	}
+	return lo.Add(hi.Sub(lo) / 2)
+}
+
+// addMoonDeclinationExtrema stores the day's declination maximum and minimum.
+func addMoonDeclinationExtrema(moon tMoonLight, start, end time.Time) {
+	const step = 10 * time.Minute
+
+	from, to := start.Add(-step), end.Add(step)
+	previousTime, previous := from, lunarDeclination(from)
+	currentTime, current := from.Add(step), lunarDeclination(from.Add(step))
+	for next := currentTime.Add(step); !next.After(to); next = next.Add(step) {
+		nextValue := lunarDeclination(next)
+		if current > previous && current >= nextValue {
+			at := refineValueExtreme(previousTime, next, lunarDeclination, false)
+			if !at.Before(start) && !at.After(end) {
+				moon["declination_max"] = toLocalTime(at)
+			}
+		}
+		if current < previous && current <= nextValue {
+			at := refineValueExtreme(previousTime, next, lunarDeclination, true)
+			if !at.Before(start) && !at.After(end) {
+				moon["declination_min"] = toLocalTime(at)
+			}
+		}
+		previousTime, previous = currentTime, current
+		currentTime, current = next, nextValue
+	}
+}

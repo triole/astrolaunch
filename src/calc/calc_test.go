@@ -886,3 +886,156 @@ func TestExpandSelector(t *testing.T) {
 		t.Fatalf("deduplicated expansion has %d selectors, want %d", len(expanded), len(validSunEvents))
 	}
 }
+
+func TestMoonNodes(t *testing.T) {
+	tests := []struct {
+		date  string
+		key   string
+		north bool
+	}{
+		{date: "20240602", key: "node_north", north: true},
+		{date: "20240615", key: "node_south"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			at, ok := c.Moon[tc.key]
+			if !ok {
+				t.Fatalf("moon.%s is unavailable on %s", tc.key, tc.date)
+			}
+			before := lunarLatitude(at.Add(-time.Minute))
+			after := lunarLatitude(at.Add(time.Minute))
+			if tc.north && !(before < 0 && after > 0) {
+				t.Fatalf("moon.%s is not an ascending node: %.6f -> %.6f", tc.key, before, after)
+			}
+			if !tc.north && !(before > 0 && after < 0) {
+				t.Fatalf("moon.%s is not a descending node: %.6f -> %.6f", tc.key, before, after)
+			}
+		})
+	}
+}
+
+func TestMoonDeclinationExtrema(t *testing.T) {
+	tests := []struct {
+		date    string
+		key     string
+		minimum bool
+	}{
+		{date: "20240607", key: "declination_max"},
+		{date: "20240622", key: "declination_min", minimum: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			at, ok := c.Moon[tc.key]
+			if !ok {
+				t.Fatalf("moon.%s is unavailable on %s", tc.key, tc.date)
+			}
+			center := lunarDeclination(at)
+			for _, offset := range []time.Duration{-time.Hour, time.Hour} {
+				other := lunarDeclination(at.Add(offset))
+				if tc.minimum && other < center {
+					t.Fatalf("moon.%s %s is not a local minimum", tc.key, at)
+				}
+				if !tc.minimum && other > center {
+					t.Fatalf("moon.%s %s is not a local maximum", tc.key, at)
+				}
+			}
+		})
+	}
+}
+
+func TestSolarEclipseContacts(t *testing.T) {
+	tests := []struct {
+		name    string
+		date    string
+		want    map[string]string
+		central bool
+	}{
+		{
+			name: "total", date: "20240408",
+			want: map[string]string{
+				"eclipse_partial_start": "2024-04-08T15:42:00Z",
+				"eclipse_central_start": "2024-04-08T16:42:00Z",
+				"eclipse_maximum":       "2024-04-08T18:17:00Z",
+				"eclipse_central_end":   "2024-04-08T19:52:00Z",
+				"eclipse_partial_end":   "2024-04-08T20:52:00Z",
+			},
+			central: true,
+		},
+		{
+			name: "annular", date: "20241002",
+			want: map[string]string{
+				"eclipse_partial_start": "2024-10-02T15:42:00Z",
+				"eclipse_central_start": "2024-10-02T16:50:00Z",
+				"eclipse_maximum":       "2024-10-02T18:45:00Z",
+				"eclipse_central_end":   "2024-10-02T20:39:00Z",
+				"eclipse_partial_end":   "2024-10-02T21:47:00Z",
+			},
+			central: true,
+		},
+		{
+			name: "partial", date: "20250329",
+			want: map[string]string{
+				"eclipse_partial_start": "2025-03-29T08:50:00Z",
+				"eclipse_maximum":       "2025-03-29T10:47:00Z",
+				"eclipse_partial_end":   "2025-03-29T12:43:00Z",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			date, err := time.Parse("20060102", tc.date)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Init(date, 52.52, 13.4)
+			for key, want := range tc.want {
+				known, err := time.Parse(time.RFC3339, want)
+				if err != nil {
+					t.Fatal(err)
+				}
+				at, ok := c.Sun[key]
+				if !ok {
+					t.Fatalf("sun.%s is unavailable on %s", key, tc.date)
+				}
+				if diff := at.Sub(known); diff < -15*time.Minute || diff > 15*time.Minute {
+					t.Fatalf("sun.%s = %s, known %s (diff %s)", key, at, known, diff)
+				}
+				if !c.IsDaily("sun." + key) {
+					t.Fatalf("sun.%s was not marked as today's event", key)
+				}
+			}
+			for _, key := range []string{"eclipse_central_start", "eclipse_central_end"} {
+				if got := c.IsDaily("sun." + key); got != tc.central {
+					t.Fatalf("sun.%s daily = %v, want %v", key, got, tc.central)
+				}
+			}
+		})
+	}
+}
+
+func TestSolarEclipseNextOccurrence(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := Init(date, 52.52, 13.4)
+	for key := range validSunEvents {
+		if !strings.HasPrefix(key, "eclipse_") {
+			continue
+		}
+		at, ok := c.Sun[key]
+		if !ok {
+			t.Fatalf("sun.%s has no occurrence", key)
+		}
+		if at.Before(date) {
+			t.Fatalf("sun.%s = %s is before %s", key, at, date)
+		}
+	}
+}

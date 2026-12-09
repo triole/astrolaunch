@@ -18,7 +18,10 @@ var ErrEventUnavailable = errors.New("astro event is not available")
 // Keep these in sync with the keys produced by Init.
 var validSunEvents = map[string]struct{}{
 	"blue_hour": {}, "blue_hour_end": {},
-	"dawn": {}, "dusk": {}, "golden_hour": {}, "golden_hour_end": {},
+	"dawn": {}, "dusk": {}, "eclipse_central_end": {},
+	"eclipse_central_start": {}, "eclipse_maximum": {},
+	"eclipse_partial_end": {}, "eclipse_partial_start": {},
+	"golden_hour": {}, "golden_hour_end": {},
 	"nadir": {}, "nautical_dawn": {}, "nautical_dusk": {}, "night": {},
 	"night_end": {}, "rise": {}, "rise_end": {}, "set": {}, "set_start": {},
 	"solar_noon": {},
@@ -32,8 +35,9 @@ var validMoonEvents = map[string]struct{}{
 	"full": {}, "last_quarter": {},
 	"libration_latitude_max": {}, "libration_latitude_min": {},
 	"libration_longitude_max": {}, "libration_longitude_min": {},
-	"nadir": {}, "new": {}, "perigee": {}, "rise": {}, "set": {},
-	"transit": {},
+	"nadir": {}, "new": {}, "node_north": {}, "node_south": {},
+	"perigee": {}, "rise": {}, "set": {}, "transit": {},
+	"declination_max": {}, "declination_min": {},
 }
 
 // validSeasonEvents holds the next upcoming instance of each seasonal type.

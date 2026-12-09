@@ -16,9 +16,12 @@ func fillNextEvents(c *Calc, now time.Time) {
 	fillNextMoonRiseSet(c, now)
 	fillNextMoonCulminations(c, now)
 	fillNextPhases(c, now)
+	fillNextMoonNodes(c, now)
+	fillNextMoonDeclination(c, now)
 	fillNextApsides(c, now)
 	fillNextLibration(c, now)
 	fillNextEclipses(c, now)
+	fillNextSolarEclipses(c, now)
 }
 
 // fillNextSun scans forward until every absent sun event has occurred. A full
@@ -26,6 +29,9 @@ func fillNextEvents(c *Calc, now time.Time) {
 func fillNextSun(c *Calc, now time.Time) {
 	missing := make(map[string]struct{}, len(validSunEvents))
 	for key := range validSunEvents {
+		if strings.HasPrefix(key, "eclipse_") {
+			continue
+		}
 		if _, ok := c.Sun[key]; !ok {
 			missing[key] = struct{}{}
 		}
@@ -89,6 +95,45 @@ func fillNextMoonCulminations(c *Calc, now time.Time) {
 		if missingNadir && !nadir.IsZero() && nadir.After(now) {
 			c.Moon["nadir"] = toLocalTime(nadir)
 			missingNadir = false
+		}
+	}
+}
+
+// fillNextMoonNodes finds the next ascending or descending node crossing.
+func fillNextMoonNodes(c *Calc, now time.Time) {
+	missingNorth := !hasKey(c.Moon, "node_north")
+	missingSouth := !hasKey(c.Moon, "node_south")
+	if !missingNorth && !missingSouth {
+		return
+	}
+
+	const step = 6 * time.Hour
+	const horizon = 45 * 24 * time.Hour
+	previousTime, previous := now, lunarLatitude(now)
+	for at := now.Add(step); at.Sub(now) <= horizon && (missingNorth || missingSouth); at = at.Add(step) {
+		latitude := lunarLatitude(at)
+		if missingNorth && previous < 0 && latitude >= 0 {
+			c.Moon["node_north"] = toLocalTime(refineLatitudeCrossing(previousTime, at))
+			missingNorth = false
+		}
+		if missingSouth && previous > 0 && latitude <= 0 {
+			c.Moon["node_south"] = toLocalTime(refineLatitudeCrossing(previousTime, at))
+			missingSouth = false
+		}
+		previousTime, previous = at, latitude
+	}
+}
+
+// fillNextMoonDeclination finds the next declination maximum or minimum.
+func fillNextMoonDeclination(c *Calc, now time.Time) {
+	if !hasKey(c.Moon, "declination_max") {
+		if at, ok := nextValueExtreme(now, 45*24*time.Hour, lunarDeclination, false); ok {
+			c.Moon["declination_max"] = toLocalTime(at)
+		}
+	}
+	if !hasKey(c.Moon, "declination_min") {
+		if at, ok := nextValueExtreme(now, 45*24*time.Hour, lunarDeclination, true); ok {
+			c.Moon["declination_min"] = toLocalTime(at)
 		}
 	}
 }
@@ -192,8 +237,8 @@ func nextValueExtreme(
 	return time.Time{}, false
 }
 
-func hasKey(moon tMoonLight, key string) bool {
-	_, ok := moon[key]
+func hasKey(events map[string]time.Time, key string) bool {
+	_, ok := events[key]
 	return ok
 }
 

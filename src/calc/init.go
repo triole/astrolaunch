@@ -96,6 +96,9 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 	addMoonApsides(calc.Moon, moonDayStart, moonDayEnd)
 	addLunarEclipse(calc.Moon, moonDayStart, moonDayEnd)
 	addLunarLibration(calc.Moon, moonDayStart, moonDayEnd)
+	addMoonNodes(calc.Moon, moonDayStart, moonDayEnd)
+	addMoonDeclinationExtrema(calc.Moon, moonDayStart, moonDayEnd)
+	addSolarEclipse(calc.Sun, moonDayStart, moonDayEnd)
 
 	// Equinoxes and solstices are global instants, independent of the location
 	// and of the date being calculated. Both maps always hold the next

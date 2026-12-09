@@ -20,6 +20,11 @@ The astro data currently available is listed below.
     "blue_hour_end": "2024-06-01T04:21:47.735145104+02:00",
     "dawn": "2024-06-01T04:03:10.163053568+02:00",
     "dusk": "2024-06-01T22:08:15.888291328+02:00",
+    "eclipse_central_end": "2024-10-02T22:41:09.332154599+02:00",
+    "eclipse_central_start": "2024-10-02T18:51:42.144654599+02:00",
+    "eclipse_maximum": "2024-10-02T20:46:09.800904599+02:00",
+    "eclipse_partial_end": "2024-10-02T23:49:09.332154599+02:00",
+    "eclipse_partial_start": "2024-10-02T17:44:02.769654599+02:00",
     "golden_hour": "2024-06-01T20:26:13.681104128+02:00",
     "golden_hour_end": "2024-06-01T05:45:12.370240768+02:00",
     "nadir": "2024-06-01T01:05:43.025672448+02:00",
@@ -35,6 +40,8 @@ The astro data currently available is listed below.
   },
   "moon": {
     "apogee": "2024-06-14T15:35:59.521656941+02:00",
+    "declination_max": "2024-06-07T18:36:03.258106527+02:00",
+    "declination_min": "2024-06-22T04:38:45.402686391+02:00",
     "eclipse_maximum": "2024-09-18T04:45:33.527385651+02:00",
     "eclipse_penumbral_end": "2024-09-18T06:50:33.234416901+02:00",
     "eclipse_penumbral_start": "2024-09-18T02:43:48.937541901+02:00",
@@ -51,6 +58,8 @@ The astro data currently available is listed below.
     "libration_longitude_min": "2024-06-20T21:02:38.752042714+02:00",
     "nadir": "2024-06-01T20:58:43.986360462+02:00",
     "new": "2024-06-06T14:38:52.507324218+02:00",
+    "node_north": "2024-06-02T05:08:56.242675781+02:00",
+    "node_south": "2024-06-15T22:19:24.660644531+02:00",
     "perigee": "2024-06-02T09:20:13.0612917+02:00",
     "rise": "2024-06-01T02:33:58.911536519+02:00",
     "set": "2024-06-01T15:06:45.558685216+02:00",
@@ -82,9 +91,9 @@ Astrolaunch does not use configuration files. Everything a run needs is supplied
 
 ### Events
 
-An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. A bare source (`sun`, `moon`, `season`) selects every event of that source, so `-e sun` is shorthand for all `sun.*` keys. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`, `moon.perigee`, `moon.apogee`, `moon.eclipse_*`, `moon.libration_*`, `season.equinox`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
+An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. A bare source (`sun`, `moon`, `season`) selects every event of that source, so `-e sun` is shorthand for all `sun.*` keys. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`, `moon.perigee`, `moon.apogee`, `moon.eclipse_*`, `moon.libration_*`, `moon.node_north`, `moon.node_south`, `moon.declination_max`, `moon.declination_min`, `sun.eclipse_*`, `season.equinox`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
 
-Lunar phases (`moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`), apsides (`moon.perigee`, `moon.apogee`), eclipse contacts and libration extrema follow the same rule as every other event: the value is the occurrence on the calculated day, or the next occurrence when the event does not happen that day. Eclipse contacts are geocentric and therefore the same instant everywhere; `moon.eclipse_maximum` plus the penumbral, umbral and total start/end keys describe the eclipse, and visibility at the observer is not filtered. Libration keys are geocentric optical extrema; diurnal topocentric libration is not modelled. Lunar occultations of stars or planets are not included because they require a target catalog.
+Lunar phases (`moon.new`, `moon.first_quarter`, `moon.full`, `moon.last_quarter`), apsides (`moon.perigee`, `moon.apogee`), node crossings (`moon.node_north` is the ascending crossing from south to north, `moon.node_south` the descending one), declination extrema (`moon.declination_max`, `moon.declination_min`), eclipse contacts and libration extrema follow the same rule as every other event: the value is the occurrence on the calculated day, or the next occurrence when the event does not happen that day. Lunar eclipse contacts are geocentric and therefore the same instant everywhere; `moon.eclipse_maximum` plus the penumbral, umbral and total start/end keys describe the eclipse, and visibility at the observer is not filtered. Solar eclipse contacts are also global: `sun.eclipse_partial_start`/`end` are first and last penumbral contact, `sun.eclipse_central_start`/`end` are first and last central contact (total or annular), and `sun.eclipse_maximum` is greatest eclipse. Local visibility and eclipse magnitude at the observer are not modelled. Libration keys are geocentric optical extrema; diurnal topocentric libration is not modelled. Lunar occultations of stars or planets are not included because they require a target catalog.
 
 Blue hour is the interval between -4 and -6 degrees of solar altitude. `sun.blue_hour` is its evening start (the sun falls through -4 degrees) and `sun.blue_hour_end` its morning end (the sun rises through -4 degrees); the other edges are `sun.dusk` and `sun.dawn`. `moon.transit` is the moon's highest altitude of the date and `moon.nadir` its lowest; unlike moonrise and moonset they also exist when the moon stays above or below the horizon all day.
 
@@ -133,6 +142,7 @@ astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3 -g -e sun.rise -e sun.
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -e season.summer_solstice
 astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -t -e sun.rise -e sun.set
 astrolaunch calc -l 52.5200066:13.404954 -d 20250314 -t -e moon.eclipse_maximum -e moon.eclipse_umbral_start
+astrolaunch calc -l 52.5200066:13.404954 -d 20240408 -t -e sun.eclipse_maximum -e sun.eclipse_partial_start
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'
