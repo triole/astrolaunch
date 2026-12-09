@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"astrolaunch/src/launch"
 
 	"github.com/alecthomas/kong"
 )
@@ -239,7 +242,7 @@ func TestExecEventFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli = old
 			cli.Exec.Event = nil
-			parser := kong.Must(&cli)
+			parser := kong.Must(&cli, kongOptions()...)
 			_, err := parser.Parse(tc.args)
 			if tc.wantErr {
 				if err == nil {
@@ -293,7 +296,7 @@ func TestCalcEventFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli = old
 			cli.Calc.Event = nil
-			parser := kong.Must(&cli)
+			parser := kong.Must(&cli, kongOptions()...)
 			_, err := parser.Parse(tc.args)
 			if tc.wantErr {
 				if err == nil {
@@ -341,7 +344,7 @@ func TestExecForceFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli = old
 			cli.Exec.Force = false
-			parser := kong.Must(&cli)
+			parser := kong.Must(&cli, kongOptions()...)
 			if _, err := parser.Parse(tc.args); err != nil {
 				t.Fatalf("Parse(%q) error: %v", tc.args, err)
 			}
@@ -349,6 +352,27 @@ func TestExecForceFlag(t *testing.T) {
 				t.Fatalf("Force = %v, want %v", cli.Exec.Force, tc.want)
 			}
 		})
+	}
+}
+
+func TestExecTimeoutDefault(t *testing.T) {
+	old := cli
+	t.Cleanup(func() { cli = old })
+	cli = cliOptions{}
+
+	parser := kong.Must(&cli, kongOptions()...)
+	if _, err := parser.Parse([]string{"exec", "--event", "sun.dawn"}); err != nil {
+		t.Fatalf("Parse() error: %v", err)
+	}
+	timeout, err := parseExecTimeout(cli.Exec.ExecTimeout)
+	if err != nil {
+		t.Fatalf("parseExecTimeout(%q) error: %v", cli.Exec.ExecTimeout, err)
+	}
+	if timeout != launch.DefaultExecTimeout {
+		t.Fatalf("exec timeout default = %s, want %s", timeout, launch.DefaultExecTimeout)
+	}
+	if timeout != 5*time.Minute {
+		t.Fatalf("exec timeout default = %s, want 5m", timeout)
 	}
 }
 
@@ -393,7 +417,7 @@ func TestExecCmdFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli = old
 			cli.Exec.Cmd = nil
-			parser := kong.Must(&cli)
+			parser := kong.Must(&cli, kongOptions()...)
 			_, err := parser.Parse(tc.args)
 			if tc.wantErr {
 				if err == nil {

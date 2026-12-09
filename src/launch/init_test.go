@@ -10,7 +10,7 @@ import (
 // astro data, so tests never refresh a fixture Calc.
 func testLaunch(t *testing.T) Launch {
 	t.Helper()
-	return Launch{Lg: testLogger(t), Timeout: defaultExecTimeout, MaxWait: defaultMaxWait}
+	return Launch{Lg: testLogger(t), Timeout: DefaultExecTimeout, MaxWait: defaultMaxWait}
 }
 
 func TestRefreshCalcAtReinitializesWhenReady(t *testing.T) {

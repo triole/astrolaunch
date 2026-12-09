@@ -65,6 +65,9 @@ func TestInitSetsDefaults(t *testing.T) {
 	if la.MaxWait != defaultMaxWait {
 		t.Fatalf("MaxWait = %s, want %s", la.MaxWait, defaultMaxWait)
 	}
+	if la.Timeout != DefaultExecTimeout {
+		t.Fatalf("Timeout = %s, want %s", la.Timeout, DefaultExecTimeout)
+	}
 	if !la.CalcReady {
 		t.Fatal("CalcReady = false, want true")
 	}

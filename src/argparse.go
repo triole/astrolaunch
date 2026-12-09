@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"astrolaunch/src/launch"
+
 	"github.com/alecthomas/kong"
 )
 
@@ -48,7 +50,7 @@ type cliOptions struct {
 		Post        string   `help:"post range" short:"q" default:"5m"`
 		Wait        bool     `help:"wait until the astro event window is reached" short:"w"`
 		Max         string   `help:"maximum time to wait with -w" default:"6h"`
-		ExecTimeout string   `help:"timeout for each executed command" short:"t" default:"300s"`
+		ExecTimeout string   `help:"timeout for each executed command" short:"t" default:"${execTimeout}"`
 		Force       bool     `help:"run commands even if the event condition does not match" short:"f"`
 	} `cmd:"" help:"execute given commands, if event trigger matches, exit if not"`
 
@@ -69,16 +71,23 @@ func (c cliOptions) logFile() string {
 	return *c.LogFile
 }
 
-func parseArgs() {
-	ctx := kong.Parse(&cli,
+// kongOptions returns the parser configuration shared by the CLI and its
+// tests, including the interpolated value for the exec timeout default.
+func kongOptions() []kong.Option {
+	return []kong.Option{
 		kong.Name(appName),
 		kong.Description(appDescription),
 		kong.UsageOnError(),
+		kong.Vars{"execTimeout": launch.DefaultExecTimeout.String()},
 		kong.ConfigureHelp(kong.HelpOptions{
 			Compact: true,
 			Summary: true,
 		}),
-	)
+	}
+}
+
+func parseArgs() {
+	ctx := kong.Parse(&cli, kongOptions()...)
 	cli.Action = strings.Split(ctx.Command(), " ")[0]
 	if cli.Action == "version" {
 		printBuildTags(BUILDTAGS)

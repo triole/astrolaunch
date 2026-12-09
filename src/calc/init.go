@@ -3,7 +3,6 @@ package calc
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/sixdouglas/suncalc"
@@ -117,32 +116,23 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 	return
 }
 
-// sunEventsForDay calculates the daily sun events for the calendar date in
-// date. Events that do not occur are omitted from the returned map.
+// sunEventsForDay calculates the daily sun events for the solar day around
+// noon. Solar noon and nadir come from suncalc; the threshold events are found
+// by direction-aware altitude crossings, because suncalc's daily table cannot
+// represent them near the poles, where a threshold is crossed once or twice a
+// year rather than daily. Events that do not occur are omitted.
 func sunEventsForDay(date time.Time, lat, lon float64) tSunLight {
 	sun := make(tSunLight)
 	noon := solarNoon(date, lon)
 	arr := suncalc.GetTimes(noon, lat, lon)
-	for key, val := range arr {
-		if val.Value.IsZero() {
-			continue
-		}
-		sun[sunKey(toSnakeCase(string(key)))] = toLocalTime(val.Value)
+	if val := arr[suncalc.SolarNoon].Value; !val.IsZero() {
+		sun["solar_noon"] = toLocalTime(val)
 	}
-
-	// Blue hour is the interval between -4 and -6 degrees of solar altitude. The
-	// -6 degree ends already exist as dusk and dawn; these are the -4 degree
-	// boundaries, named like suncalc's golden hour keys: blue_hour starts the
-	// evening window, blue_hour_end ends the morning one.
-	noonTime := arr[suncalc.SolarNoon].Value
-	nadirTime := arr[suncalc.Nadir].Value
-	if !noonTime.IsZero() && !nadirTime.IsZero() {
-		if at, ok := sunCrossing(nadirTime, noonTime, lat, lon, blueHourAngle); ok {
-			sun["blue_hour_end"] = toLocalTime(at)
-		}
-		if at, ok := sunCrossing(noonTime, nadirTime.Add(24*time.Hour), lat, lon, blueHourAngle); ok {
-			sun["blue_hour"] = toLocalTime(at)
-		}
+	if val := arr[suncalc.Nadir].Value; !val.IsZero() {
+		sun["nadir"] = toLocalTime(val)
+	}
+	for key, at := range sunCrossings(noon.Add(-12*time.Hour), noon.Add(12*time.Hour), lat, lon, sunCrossingTargets) {
+		sun[key] = toLocalTime(at)
 	}
 	return sun
 }
@@ -480,29 +470,4 @@ func LocalDate(now time.Time, lon float64) time.Time {
 func solarNoon(t time.Time, lon float64) time.Time {
 	offset := time.Duration(-lon / 15 * float64(time.Hour))
 	return time.Date(t.Year(), t.Month(), t.Day(), 12, 0, 0, 0, time.UTC).Add(offset)
-}
-
-func sunKey(key string) string {
-	switch key {
-	case "sunrise":
-		return "rise"
-	case "sunrise_end":
-		return "rise_end"
-	case "sunset":
-		return "set"
-	case "sunset_start":
-		return "set_start"
-	}
-	return key
-}
-
-func toSnakeCase(s string) string {
-	var result string
-	for i, v := range s {
-		if i > 0 && v >= 'A' && v <= 'Z' {
-			result += "_"
-		}
-		result += string(v)
-	}
-	return strings.ToLower(result)
 }

@@ -8,7 +8,9 @@ import (
 	"time"
 )
 
-const defaultExecTimeout = 120 * time.Second
+// DefaultExecTimeout bounds each child command when no explicit timeout is
+// configured. It is the single source of truth for the command-line default.
+const DefaultExecTimeout = 5 * time.Minute
 
 // ErrInterrupted marks a command that was stopped because the run was canceled.
 var ErrInterrupted = errors.New("interrupted")
@@ -40,7 +42,7 @@ func (la Launch) runCmd(cmdArr []string) (int, error) {
 
 	timeout := la.Timeout
 	if timeout <= 0 {
-		timeout = defaultExecTimeout
+		timeout = DefaultExecTimeout
 	}
 	base := la.context()
 	ctx, cancel := context.WithTimeout(base, timeout)

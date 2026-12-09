@@ -69,7 +69,7 @@ func Init(conf conf.Conf, calc calc.Calc, lg *logger.Logger) (la Launch) {
 		Conf:      conf,
 		Calc:      calc,
 		Lg:        lg,
-		Timeout:   defaultExecTimeout,
+		Timeout:   DefaultExecTimeout,
 		MaxWait:   defaultMaxWait,
 		CalcReady: true,
 	}

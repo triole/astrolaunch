@@ -201,6 +201,32 @@ func TestAllEventsHaveNextOccurrence(t *testing.T) {
 	}
 }
 
+func TestPolarSunCatalogComplete(t *testing.T) {
+	date := time.Date(2024, 12, 9, 0, 0, 0, 0, time.UTC)
+	for _, lat := range []float64{90, 89.9, -90, -89.9} {
+		t.Run(fmt.Sprintf("lat %.1f", lat), func(t *testing.T) {
+			c := Init(date, lat, 0)
+			if len(c.Sun) != len(validSunEvents) {
+				t.Fatalf("sun has %d events, want %d", len(c.Sun), len(validSunEvents))
+			}
+			for key := range validSunEvents {
+				at, ok := c.Sun[key]
+				if !ok {
+					t.Fatalf("sun.%s is unavailable", key)
+				}
+				if at.IsZero() {
+					t.Fatalf("sun.%s is zero", key)
+				}
+			}
+			for _, key := range []string{"rise", "set"} {
+				if at := c.Sun[key]; !at.After(date) {
+					t.Fatalf("sun.%s = %s is not after %s", key, at, date)
+				}
+			}
+		})
+	}
+}
+
 func TestGetTimeReportsNextOccurrences(t *testing.T) {
 	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	c := InitAt(date, date, 52.52, 13.4)

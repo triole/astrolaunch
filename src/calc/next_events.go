@@ -51,13 +51,137 @@ func fillNextSun(c *Calc, now time.Time) {
 			}
 		}
 	}
+	fillMissingSunCrossings(c, now, missing)
+}
+
+// sunCrossingTarget is one sun event expressed as an altitude crossing. Rising
+// events happen while the sun's altitude increases through angle; setting
+// events happen while it decreases through it.
+type sunCrossingTarget struct {
+	angle  float64
+	rising bool
+}
+
+// sunCrossingTargets maps the non-eclipse sun events to their altitude
+// crossings. suncalc's daily table cannot represent these events near the
+// poles, where a threshold is crossed once or twice a year instead of daily.
+var sunCrossingTargets = map[string]sunCrossingTarget{
+	"rise":            {angle: -0.833, rising: true},
+	"set":             {angle: -0.833, rising: false},
+	"rise_end":        {angle: -0.3, rising: true},
+	"set_start":       {angle: -0.3, rising: false},
+	"dawn":            {angle: -6, rising: true},
+	"dusk":            {angle: -6, rising: false},
+	"nautical_dawn":   {angle: -12, rising: true},
+	"nautical_dusk":   {angle: -12, rising: false},
+	"night_end":       {angle: -18, rising: true},
+	"night":           {angle: -18, rising: false},
+	"golden_hour_end": {angle: 6, rising: true},
+	"golden_hour":     {angle: 6, rising: false},
+	"blue_hour_end":   {angle: blueHourAngle, rising: true},
+	"blue_hour":       {angle: blueHourAngle, rising: false},
+}
+
+// sunCrossings returns the first crossing of every target in [start, end). A
+// single timeline is scanned for all targets, and each crossing is refined to
+// a second. Crossings outside the window are ignored.
+func sunCrossings(
+	start, end time.Time, lat, lon float64, targets map[string]sunCrossingTarget,
+) map[string]time.Time {
+	found := make(map[string]time.Time, len(targets))
+	if len(targets) == 0 || !end.After(start) {
+		return found
+	}
+
+	pending := make(map[string]sunCrossingTarget, len(targets))
+	for key, target := range targets {
+		pending[key] = target
+	}
+
+	const step = 10 * time.Minute
+	altitude := func(at time.Time) float64 {
+		return suncalc.GetPosition(at, lat, lon).Altitude
+	}
+	previousTime := start.Add(-step)
+	previousAltitude := altitude(previousTime)
+	for currentTime := start; currentTime.Before(end) && len(pending) > 0; currentTime = currentTime.Add(step) {
+		currentAltitude := altitude(currentTime)
+		for key, target := range pending {
+			targetAltitude := target.angle * radPerDegree
+			previous := previousAltitude - targetAltitude
+			current := currentAltitude - targetAltitude
+			crossed := (target.rising && previous < 0 && current >= 0) ||
+				(!target.rising && previous > 0 && current <= 0)
+			if !crossed {
+				continue
+			}
+			at, ok := sunCrossing(previousTime, currentTime, lat, lon, target.angle)
+			if ok && !at.Before(start) && at.Before(end) {
+				found[key] = at
+				delete(pending, key)
+			}
+		}
+		previousTime, previousAltitude = currentTime, currentAltitude
+	}
+	return found
+}
+
+// fillMissingSunCrossings finds the next altitude crossing for sun events that
+// the daily calculation left empty. It scans once over a two-year horizon, which is
+// enough for every threshold to be crossed at every latitude, and refines the
+// first crossing in the requested direction. This keeps the documented
+// guarantee that every selector has a next occurrence even during polar day or
+// night.
+func fillMissingSunCrossings(c *Calc, now time.Time, missing map[string]struct{}) {
+	if len(missing) == 0 {
+		return
+	}
+
+	base := c.dayStart
+	if base.IsZero() {
+		base = now
+	}
+	for key := range missing {
+		switch key {
+		case "solar_noon", "nadir":
+			at := solarNoon(base, c.Location.Lon)
+			if key == "nadir" {
+				at = at.Add(-12 * time.Hour)
+			}
+			for !at.After(now) {
+				at = at.Add(24 * time.Hour)
+			}
+			c.Sun[key] = toLocalTime(at)
+			delete(missing, key)
+		}
+	}
+
+	targets := make(map[string]sunCrossingTarget, len(missing))
+	for key := range missing {
+		if target, ok := sunCrossingTargets[key]; ok {
+			targets[key] = target
+		}
+	}
+	if len(targets) == 0 {
+		return
+	}
+
+	const horizon = 2 * 366 * 24 * time.Hour
+	found := sunCrossings(
+		now.Add(time.Nanosecond), now.Add(horizon),
+		c.Location.Lat, c.Location.Lon, targets,
+	)
+	for key, at := range found {
+		c.Sun[key] = toLocalTime(at)
+		delete(missing, key)
+	}
 }
 
 // fillNextMoonRiseSet scans forward for moonrise and moonset when they do not
 // occur on the calculated day.
 func fillNextMoonRiseSet(c *Calc, now time.Time) {
-	missingRise := hasKey(c.Moon, "rise") == false
-	missingSet := hasKey(c.Moon, "set") == false
+	missingRise := !hasKey(c.Moon, "rise")
+	missingSet := !hasKey(c.Moon, "set")
 	if !missingRise && !missingSet {
 		return
 	}
