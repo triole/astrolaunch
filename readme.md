@@ -16,26 +16,26 @@ The astro data currently available is listed below.
     "lon": 13.404954
   },
   "sun": {
-    "blue_hour": "2024-06-01T21:48:11.963660729+02:00",
-    "blue_hour_end": "2024-06-01T04:21:47.735145104+02:00",
-    "dawn": "2024-06-01T04:03:10.163053568+02:00",
-    "dusk": "2024-06-01T22:08:15.888291328+02:00",
+    "blue_hour": "2024-06-01T21:48:11.50244625+02:00",
+    "blue_hour_end": "2024-06-01T04:21:47.71338375+02:00",
+    "dawn": "2024-06-01T04:02:26.97119625+02:00",
+    "dusk": "2024-06-01T22:07:39.27588375+02:00",
     "eclipse_central_end": "2024-10-02T22:41:09.332154599+02:00",
     "eclipse_central_start": "2024-10-02T18:51:42.144654599+02:00",
     "eclipse_maximum": "2024-10-02T20:46:09.800904599+02:00",
     "eclipse_partial_end": "2024-10-02T23:49:09.332154599+02:00",
     "eclipse_partial_start": "2024-10-02T17:44:02.769654599+02:00",
-    "golden_hour": "2024-06-01T20:26:13.681104128+02:00",
-    "golden_hour_end": "2024-06-01T05:45:12.370240768+02:00",
+    "golden_hour": "2024-06-01T20:25:23.92432125+02:00",
+    "golden_hour_end": "2024-06-01T05:44:17.71338375+02:00",
     "nadir": "2024-06-01T01:05:43.025672448+02:00",
-    "nautical_dawn": "2024-06-01T02:49:58.605823488+02:00",
-    "nautical_dusk": "2024-06-01T23:21:27.445521152+02:00",
-    "night": "2024-07-27T00:55:12.5089152+02:00",
-    "night_end": "2024-07-26T01:32:54.368060928+02:00",
-    "rise": "2024-06-01T04:50:47.40565248+02:00",
-    "rise_end": "2024-06-01T04:55:18.451255552+02:00",
-    "set": "2024-06-01T21:20:38.64569216+02:00",
-    "set_start": "2024-06-01T21:16:07.600089344+02:00",
+    "nautical_dawn": "2024-06-01T02:49:39.97900875+02:00",
+    "nautical_dusk": "2024-06-01T23:21:15.48682125+02:00",
+    "night": "2024-07-26T01:08:50.17432125+02:00",
+    "night_end": "2024-07-26T01:18:11.50244625+02:00",
+    "rise": "2024-06-01T04:49:57.55713375+02:00",
+    "rise_end": "2024-06-01T04:54:27.67432125+02:00",
+    "set": "2024-06-01T21:19:54.62744625+02:00",
+    "set_start": "2024-06-01T21:15:22.75244625+02:00",
     "solar_noon": "2024-06-01T13:05:43.025672448+02:00"
   },
   "moon": {
@@ -45,8 +45,8 @@ The astro data currently available is listed below.
     "eclipse_maximum": "2024-09-18T04:45:33.527385651+02:00",
     "eclipse_penumbral_end": "2024-09-18T06:50:33.234416901+02:00",
     "eclipse_penumbral_start": "2024-09-18T02:43:48.937541901+02:00",
-    "eclipse_total_end": "2025-03-14T09:34:49.957905275+02:00",
-    "eclipse_total_start": "2025-03-14T08:29:04.840717775+02:00",
+    "eclipse_total_end": "2025-03-14T08:34:49.957905275+01:00",
+    "eclipse_total_start": "2025-03-14T07:29:04.840717775+01:00",
     "eclipse_umbral_end": "2024-09-18T05:15:33.234416901+02:00",
     "eclipse_umbral_start": "2024-09-18T04:18:09.093791901+02:00",
     "first_quarter": "2024-06-14T07:19:35.207519531+02:00",
@@ -56,30 +56,30 @@ The astro data currently available is listed below.
     "libration_latitude_min": "2024-06-08T14:50:42.629496387+02:00",
     "libration_longitude_max": "2024-06-08T15:40:19.157469048+02:00",
     "libration_longitude_min": "2024-06-20T21:02:38.752042714+02:00",
-    "nadir": "2024-06-01T20:58:43.986360462+02:00",
+    "nadir": "2024-06-01T20:58:44.075945469+02:00",
     "new": "2024-06-06T14:38:52.507324218+02:00",
     "node_north": "2024-06-02T05:08:56.242675781+02:00",
     "node_south": "2024-06-15T22:19:24.660644531+02:00",
     "perigee": "2024-06-02T09:20:13.0612917+02:00",
     "rise": "2024-06-01T02:33:58.911536519+02:00",
     "set": "2024-06-01T15:06:45.558685216+02:00",
-    "transit": "2024-06-01T08:46:24.127240105+02:00"
+    "transit": "2024-06-01T08:46:24.069661151+02:00"
   },
   "season": {
     "aphelion": "2024-07-05T06:54:27.757320784+02:00",
     "autumn_equinox": "2024-09-22T14:44:47.145996093+02:00",
-    "cross_quarter_autumn": "2024-11-07T00:21:02.438964843+02:00",
+    "cross_quarter_autumn": "2024-11-06T23:21:02.438964843+01:00",
     "cross_quarter_spring": "2025-05-05T07:58:28.044433593+02:00",
     "cross_quarter_summer": "2024-08-07T02:10:18.640136718+02:00",
-    "cross_quarter_winter": "2025-02-03T16:11:35.324707031+02:00",
+    "cross_quarter_winter": "2025-02-03T15:11:35.324707031+01:00",
     "equinox": "2024-09-22T14:44:47.145996093+02:00",
-    "perihelion": "2025-01-04T15:47:04.533236625+02:00",
-    "spring_equinox": "2025-03-20T11:02:37.214355468+02:00",
+    "perihelion": "2025-01-04T14:47:04.533236625+01:00",
+    "spring_equinox": "2025-03-20T10:02:37.214355468+01:00",
     "summer_solstice": "2024-06-20T22:52:02.424316406+02:00",
-    "winter_solstice": "2024-12-21T11:21:36.276855468+02:00"
+    "winter_solstice": "2024-12-21T10:21:36.276855468+01:00"
   },
   "day": {
-    "length": 59391240039680,
+    "length": 59397070312500,
     "length_hr": "16h 29m"
   }
 }
@@ -105,7 +105,7 @@ Every selector is always present in `calc` output. When an event does not happen
 
 `calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events or sources. Only the selected events are printed. Without `-e`, every event is printed.
 
-`-g/--graph` prints an ASCII timeline instead of JSON: every event that occurs on the calculated day gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. The diagram covers one local calendar day: the local date of the calculation's day anchor, shown in the same local timezone as the rest of the output. Events whose local time falls on the previous or next date are listed in an `events not in graph` table above the diagram instead of being plotted on the wrong side of the axis. That table also holds later season instants. It is sorted by occurrence, with `EVENT` and `TIME` columns. The plot width follows the terminal width when stdout is a terminal (or `COLUMNS` is set), and falls back to 60 columns for pipes and files. A `NOW` row with an `@` marker shows the calculation timestamp on the timeline when it falls inside the displayed day.
+`-g/--graph` prints an ASCII timeline instead of JSON: every event that occurs on the calculated day gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. The diagram covers one local calendar day: the local date of the calculation's day anchor, shown in the same local timezone as the rest of the output. Events whose local time falls on the previous or next date are listed in an `events not in graph` table above the diagram instead of being plotted on the wrong side of the axis. That table also holds later season instants. It is sorted by occurrence, with `EVENT` and `TIME` columns. The plot width follows the terminal width when stdout is a terminal (or `COLUMNS` is set), and falls back to 60 columns for pipes and files. A `CALC` row with an `@` marker shows the calculation timestamp on the timeline when it falls inside the displayed day.
 
 `-t/--table` prints the calculation as a text table sorted by occurrence instead of JSON. Every event is listed, including next occurrences when an event is not on the calculated day. Sun, moon, and season events share one table. It respects `-e`; with `-r` each day gets its own table. `--graph` and `--table` are mutually exclusive.
 

@@ -47,8 +47,8 @@ func RenderWidth(c calc.Calc, requested []string, width int) string {
 func render(c calc.Calc, requested []string, width int) string {
 	start, end, zone := dayWindow(c)
 	events := eventsOf(c, start, end)
-	if now, ok := currentTimeMarker(c, start, end); ok {
-		events = append(events, Event{Selector: "NOW", At: now})
+	if at, ok := calculationTimeMarker(c, start, end); ok {
+		events = append(events, Event{Selector: "CALC", At: at})
 	}
 	if width <= 0 {
 		width = plotWidthFor(terminalWidth(), events)
@@ -223,9 +223,9 @@ func plotWidthFor(columns int, events []Event) int {
 	return width
 }
 
-// currentTimeMarker returns the calculation timestamp when it falls inside the
-// displayed day. A Calc built by hand has no day window and gets no marker.
-func currentTimeMarker(c calc.Calc, start, end time.Time) (time.Time, bool) {
+// calculationTimeMarker returns the calculation timestamp when it falls inside
+// the displayed day. A Calc built by hand has no day window and gets no marker.
+func calculationTimeMarker(c calc.Calc, start, end time.Time) (time.Time, bool) {
 	if dayStart, _ := c.DayWindow(); dayStart.IsZero() {
 		return time.Time{}, false
 	}
@@ -236,9 +236,9 @@ func currentTimeMarker(c calc.Calc, start, end time.Time) (time.Time, bool) {
 	return now, true
 }
 
-// eventGlyph distinguishes the current-time marker from event markers.
+// eventGlyph distinguishes the calculation-time marker from event markers.
 func eventGlyph(ev Event) rune {
-	if ev.Selector == "NOW" {
+	if ev.Selector == "CALC" {
 		return '@'
 	}
 	return marker

@@ -41,7 +41,7 @@ func main() {
 		}
 		execTimeout = parsed
 	}
-	cnf := conf.Init(cli.DryRun, lg)
+	cnf := conf.Init(cli.DryRun)
 
 	location := ""
 	switch cli.Action {

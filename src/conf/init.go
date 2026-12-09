@@ -1,14 +1,10 @@
 package conf
 
-import (
-	"astrolaunch/src/logger"
-	"time"
-)
+import "time"
 
 // Init creates the in-memory runtime state used by the launch package.
-func Init(dryrun bool, lg *logger.Logger) (conf Conf) {
+func Init(dryrun bool) (conf Conf) {
 	conf.SetNow(time.Now())
-	conf.Lg = lg
 	conf.DryRun = dryrun
 	return
 }

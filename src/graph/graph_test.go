@@ -238,26 +238,26 @@ func TestRenderShowsNextSeason(t *testing.T) {
 	}
 }
 
-func TestRenderMarksCurrentTime(t *testing.T) {
+func TestRenderMarksCalculationTime(t *testing.T) {
 	now := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
 	c := calc.Init(now, 52.52, 13.4)
 
 	out := RenderWidth(c, nil, DefaultWidth)
-	if !strings.Contains(out, "NOW") {
-		t.Fatalf("graph does not mark the current time:\n%s", out)
+	if !strings.Contains(out, "CALC") {
+		t.Fatalf("graph does not mark the calculation time:\n%s", out)
 	}
 	if !strings.Contains(out, "@") {
 		t.Fatalf("graph current-time marker glyph missing:\n%s", out)
 	}
 }
 
-func TestRenderOmitsCurrentTimeOutsideDay(t *testing.T) {
+func TestRenderOmitsCalculationTimeOutsideDay(t *testing.T) {
 	now := time.Date(2024, 6, 2, 1, 0, 0, 0, time.UTC)
 	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	c := calc.InitAt(now, date, 52.52, 13.4)
 
-	if strings.Contains(RenderWidth(c, nil, DefaultWidth), "NOW") {
-		t.Fatalf("graph marks a current time outside the displayed day:\n%s", RenderWidth(c, nil, DefaultWidth))
+	if strings.Contains(RenderWidth(c, nil, DefaultWidth), "CALC") {
+		t.Fatalf("graph marks a calculation time outside the displayed day:\n%s", RenderWidth(c, nil, DefaultWidth))
 	}
 }
 

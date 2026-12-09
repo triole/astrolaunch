@@ -1,14 +1,10 @@
 package conf
 
-import (
-	"astrolaunch/src/logger"
-	"time"
-)
+import "time"
 
 type Conf struct {
 	Now     Now
 	Content ConfContent
-	Lg      *logger.Logger
 	DryRun  bool
 }
 
