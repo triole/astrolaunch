@@ -115,9 +115,17 @@ func TestReportCloseTextEscapesNewlines(t *testing.T) {
 	}
 }
 
+// fallbackLogPresent reports whether either valid no-location fallback was
+// logged. Systems without timezone tables log a warning; systems with them log
+// a debug record.
+func fallbackLogPresent(text string) bool {
+	return strings.Contains(text, "no location given") ||
+		strings.Contains(text, "system timezone has no coordinates")
+}
+
 func TestListStdoutHasOnlyKeys(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_LIST_HELPER") == "1" {
-		os.Args = []string{"astrolaunch", "list"}
+		os.Args = []string{"astrolaunch", "list", "--log-level", "debug"}
 		main()
 		os.Exit(0)
 	}
@@ -139,14 +147,14 @@ func TestListStdoutHasOnlyKeys(t *testing.T) {
 	if strings.Contains(text, "INFO") || strings.Contains(text, "done") {
 		t.Fatalf("list wrote log records to stdout:\n%s", out)
 	}
-	if !strings.Contains(stderr.String(), "no location given") {
+	if !fallbackLogPresent(stderr.String()) {
 		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
 	}
 }
 
 func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	if os.Getenv("ASTROLAUNCH_CALC_HELPER") == "1" {
-		os.Args = []string{"astrolaunch", "calc", "-d", "20241112"}
+		os.Args = []string{"astrolaunch", "calc", "--log-level", "debug", "-d", "20241112"}
 		main()
 		os.Exit(0)
 	}
@@ -162,7 +170,7 @@ func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	if !json.Valid(out) {
 		t.Fatalf("calc stdout is not valid JSON:\n%s", out)
 	}
-	if !strings.Contains(stderr.String(), "no location given") {
+	if !fallbackLogPresent(stderr.String()) {
 		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
 	}
 }
@@ -368,7 +376,8 @@ func TestCalcExplicitStdoutLog(t *testing.T) {
 	const helperEnv = "ASTROLAUNCH_CALC_EXPLICIT_HELPER"
 	if value := os.Getenv(helperEnv); value != "" {
 		os.Args = []string{
-			"astrolaunch", "calc", "--log-file=" + value, "-d", "20241112",
+			"astrolaunch", "calc", "--log-level", "debug",
+			"--log-file=" + value, "-d", "20241112",
 		}
 		main()
 		os.Exit(0)
@@ -384,7 +393,7 @@ func TestCalcExplicitStdoutLog(t *testing.T) {
 			t.Fatalf("--log-file=%s helper failed: %v\n%s", value, err, stderr.String())
 		}
 		text := string(out)
-		if !strings.Contains(text, "no location given") {
+		if !fallbackLogPresent(text) {
 			t.Fatalf("--log-file=%s: explicit stdout log missing:\n%s", value, out)
 		}
 		if !strings.Contains(text, `"time"`) {
