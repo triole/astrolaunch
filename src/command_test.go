@@ -311,6 +311,47 @@ func TestCalcEventFlag(t *testing.T) {
 	}
 }
 
+func TestExecForceFlag(t *testing.T) {
+	old := cli
+	t.Cleanup(func() { cli = old })
+
+	tests := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{
+			name: "default",
+			args: []string{"exec", "-e", "sun.dawn", "--cmd", "date"},
+			want: false,
+		},
+		{
+			name: "short alias",
+			args: []string{"exec", "-f", "-e", "sun.dawn", "--cmd", "date"},
+			want: true,
+		},
+		{
+			name: "long flag",
+			args: []string{"exec", "--force", "-e", "sun.dawn", "--cmd", "date"},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cli = old
+			cli.Exec.Force = false
+			parser := kong.Must(&cli)
+			if _, err := parser.Parse(tc.args); err != nil {
+				t.Fatalf("Parse(%q) error: %v", tc.args, err)
+			}
+			if cli.Exec.Force != tc.want {
+				t.Fatalf("Force = %v, want %v", cli.Exec.Force, tc.want)
+			}
+		})
+	}
+}
+
 func TestExecCmdFlag(t *testing.T) {
 	old := cli
 	t.Cleanup(func() { cli = old })

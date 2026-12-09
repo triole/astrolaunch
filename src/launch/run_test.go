@@ -3,9 +3,122 @@ package launch
 import (
 	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
+	"astrolaunch/src/logger"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestRunForceExecutesUnmatchedOperation(t *testing.T) {
+	var buf strings.Builder
+	lg, err := logger.NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+
+	la := Launch{
+		Conf: conf.Conf{
+			DryRun: true,
+			Content: conf.ConfContent{
+				Operations: []conf.Operation{{
+					Name:   "forced",
+					Events: []string{"sun.dawn"},
+					Range:  conf.Range{Pre: "1m", Post: "1m"},
+					Exec:   [][]string{{"echo", "x"}},
+				}},
+			},
+		},
+		Calc:  calc.Calc{Sun: map[string]time.Time{"dawn": time.Now().Add(-time.Hour)}},
+		Lg:    lg,
+		Force: true,
+	}
+
+	if code := la.Run(); code != 0 {
+		t.Fatalf("Run() = %d, want 0", code)
+	}
+	log := buf.String()
+	if !strings.Contains(log, "exec operation forced") {
+		t.Fatalf("forced run was not logged clearly:\n%s", log)
+	}
+	if !strings.Contains(log, "forced=true") {
+		t.Fatalf("forced run lacks the forced field:\n%s", log)
+	}
+	if strings.Contains(log, "skip operation") {
+		t.Fatalf("forced run was skipped:\n%s", log)
+	}
+}
+
+func TestRunForceIgnoresUnavailableEvent(t *testing.T) {
+	var buf strings.Builder
+	lg, err := logger.NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+
+	la := Launch{
+		Conf: conf.Conf{
+			DryRun: true,
+			Content: conf.ConfContent{
+				Operations: []conf.Operation{{
+					Name:   "forced",
+					Events: []string{"sun.dawn"},
+					Range:  conf.Range{Pre: "1m", Post: "1m"},
+					Exec:   [][]string{{"echo", "x"}},
+				}},
+			},
+		},
+		Calc:  calc.Calc{},
+		Lg:    lg,
+		Force: true,
+	}
+
+	if code := la.Run(); code != 0 {
+		t.Fatalf("Run() = %d, want 0", code)
+	}
+	log := buf.String()
+	if !strings.Contains(log, "exec operation forced") {
+		t.Fatalf("forced run was not logged clearly:\n%s", log)
+	}
+	if strings.Contains(log, "operation failed to resolve event") {
+		t.Fatalf("forced run reported an unresolved event as a failure:\n%s", log)
+	}
+}
+
+func TestWaitAndRunForceDoesNotWait(t *testing.T) {
+	var buf strings.Builder
+	lg, err := logger.NewLogger("info", "", false, "never")
+	if err != nil {
+		t.Fatalf("NewLogger: %v", err)
+	}
+	lg.SetOutput(&buf)
+
+	la := Launch{
+		Conf: conf.Conf{
+			DryRun: true,
+			Content: conf.ConfContent{
+				Operations: []conf.Operation{{
+					Name:   "forced",
+					Events: []string{"sun.rise"},
+					Range:  conf.Range{Pre: "1m", Post: "1m"},
+					Exec:   [][]string{{"echo", "x"}},
+				}},
+			},
+		},
+		Calc:    calc.Calc{Sun: map[string]time.Time{"rise": time.Now().Add(time.Hour)}},
+		Lg:      lg,
+		MaxWait: time.Millisecond,
+		Force:   true,
+	}
+
+	if code := la.WaitAndRun(); code != 0 {
+		t.Fatalf("WaitAndRun() = %d, want 0", code)
+	}
+	if !strings.Contains(buf.String(), "exec operation forced") {
+		t.Fatalf("forced wait did not run immediately:\n%s", buf.String())
+	}
+}
 
 func TestRunFailsOnEventResolutionError(t *testing.T) {
 	tests := []struct {

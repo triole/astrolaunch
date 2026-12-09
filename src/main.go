@@ -169,6 +169,7 @@ func main() {
 		la.InterruptSignal = interrupts.Signal
 		la.InterruptExitCode = interrupts.ExitCode
 		la.ForceKill = interrupts.Force()
+		la.Force = cli.Exec.Force
 	}
 	if execTimeout > 0 {
 		la.Timeout = execTimeout

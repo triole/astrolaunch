@@ -26,6 +26,10 @@ type Launch struct {
 	// ForceKill, when non-nil and closed, kills a running command at once. It
 	// backs a second interrupt, which must not wait out the grace.
 	ForceKill <-chan struct{}
+	// Force runs every operation without waiting for or matching an event
+	// window. Event data is still evaluated for the log, but its result cannot
+	// prevent a command from running.
+	Force     bool
 	Timeout   time.Duration
 	MaxWait   time.Duration
 	CalcReady bool // refresh Calc with current time before use

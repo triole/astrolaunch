@@ -11,6 +11,11 @@ func (la Launch) WaitAndRun() int {
 		la.Lg.Error("no operations to wait for", map[string]any{})
 		return 1
 	}
+	if la.Force {
+		// Forced runs do not depend on an event window, so waiting for one
+		// would only delay commands that are meant to run now.
+		return la.run(nil)
+	}
 	// exec creates all its operations from the same events and range, so the
 	// first operation represents the wait condition for the whole invocation.
 	waited, code := la.runTicker(la.Conf.Content.Operations[0])
@@ -56,12 +61,13 @@ func (la Launch) run(waited *operationOutcome) (programExitCode int) {
 		}
 
 		var outcome operationOutcome
-		if waited != nil {
+		switch {
+		case waited != nil && !la.Force:
 			outcome = *waited
-		} else {
+		default:
 			outcome = la.evaluateOperation(op, preRange, postRange)
 		}
-		if outcome.Err != nil {
+		if outcome.Err != nil && !la.Force {
 			if programExitCode == 0 {
 				programExitCode = 1
 			}
@@ -72,8 +78,14 @@ func (la Launch) run(waited *operationOutcome) (programExitCode int) {
 			continue
 		}
 
-		if outcome.Matched {
-			la.Lg.Info("exec operation", la.printOpStatus(op, outcome))
+		if outcome.Matched || la.Force {
+			fields := la.printOpStatus(op, outcome)
+			if la.Force {
+				fields["forced"] = true
+				la.Lg.Info("exec operation forced", fields)
+			} else {
+				la.Lg.Info("exec operation", fields)
+			}
 			exitcode, execErr := la.execute(op.Exec)
 			if execErr != nil && exitcode == 0 {
 				exitcode = 1
