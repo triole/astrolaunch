@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"slices"
 	"strings"
 
 	"astrolaunch/src/conf"
@@ -34,7 +35,18 @@ func (la Launch) Run() (programExitCode int) {
 // so a window that closed a moment ago is not turned into a skip. WaitAndRun
 // only calls run this way for operations that share one event list and range
 // (exec builds one operation per command from the same flags).
+//
+// For the same reason, operations with an identical event list and range share
+// the first evaluation even without a waiter. Otherwise a command that runs
+// longer than its window would make every command after it see a different now
+// and be skipped, although they were all started for the same event.
 func (la Launch) run(waited *operationOutcome) (programExitCode int) {
+	var (
+		sharedOutcome operationOutcome
+		sharedEvents  []string
+		sharedRange   conf.Range
+		sharedSet     bool
+	)
 	for _, op := range la.Conf.Content.Operations {
 		if err := la.context().Err(); err != nil {
 			la.Lg.Warn(
@@ -64,8 +76,19 @@ func (la Launch) run(waited *operationOutcome) (programExitCode int) {
 		switch {
 		case waited != nil && !la.Force:
 			outcome = *waited
+		case !la.Force && sharedSet && slices.Equal(op.Events, sharedEvents) && op.Range == sharedRange:
+			// All commands of one exec invocation share a trigger. Reuse its
+			// outcome so a command that outlives the window cannot turn the
+			// following commands into skips.
+			outcome = sharedOutcome
 		default:
 			outcome = la.evaluateOperation(op, preRange, postRange)
+			if !la.Force {
+				sharedOutcome = outcome
+				sharedEvents = slices.Clone(op.Events)
+				sharedRange = op.Range
+				sharedSet = true
+			}
 		}
 		if outcome.Err != nil && !la.Force {
 			if programExitCode == 0 {

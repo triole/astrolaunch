@@ -29,11 +29,12 @@ type Event struct {
 	At       time.Time
 }
 
-// Render draws a diagram for one calculation. Events are sorted by time and
-// every available event of the calculation gets its own row. Events without a
-// time for the date are listed as unavailable instead of being silently
-// dropped: pass the selectors the calculation was asked for, or nil to report
-// against the full event catalog.
+// Render draws a diagram for one calculation. Events inside the displayed day
+// window are sorted by time and get a row; events outside it, including next
+// occurrences from a later date, are listed in the "events not in graph"
+// table. Events without a time for the date are listed as unavailable instead
+// of being silently dropped: pass the selectors the calculation was asked for,
+// or nil to report against the full event catalog.
 func Render(c calc.Calc, requested []string) string {
 	return render(c, requested, 0)
 }
@@ -44,8 +45,9 @@ func RenderWidth(c calc.Calc, requested []string, width int) string {
 }
 
 func render(c calc.Calc, requested []string, width int) string {
-	events := eventsOf(c)
-	if now, ok := currentTimeMarker(c); ok {
+	start, end, zone := dayWindow(c)
+	events := eventsOf(c, start, end)
+	if now, ok := currentTimeMarker(c, start, end); ok {
 		events = append(events, Event{Selector: "NOW", At: now})
 	}
 	if width <= 0 {
@@ -54,20 +56,18 @@ func render(c calc.Calc, requested []string, width int) string {
 	unavailable := unavailableEvents(c, requested)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "astro event times %s\n", dayOf(c, events).Format("2006-01-02"))
-	writeNextTable(&b, nextEvents(c))
+	fmt.Fprintf(&b, "astro event times %s\n", start.Format("2006-01-02"))
+	writeNextTable(&b, nextEvents(c, start, end), zone)
 	if len(events) == 0 {
 		b.WriteString("no daily events for this date\n")
 	} else {
+		// Every plotted event is inside the same day window, so ordering by
+		// the absolute instant also orders it by its place on the axis.
 		sort.SliceStable(events, func(i, j int) bool {
-			left, right := clockSeconds(events[i].At), clockSeconds(events[j].At)
-			if left == right {
-				if events[i].At.Equal(events[j].At) {
-					return events[i].Selector < events[j].Selector
-				}
-				return events[i].At.Before(events[j].At)
+			if events[i].At.Equal(events[j].At) {
+				return events[i].Selector < events[j].Selector
 			}
-			return left < right
+			return events[i].At.Before(events[j].At)
 		})
 
 		nameWidth := 0
@@ -80,10 +80,10 @@ func render(c calc.Calc, requested []string, width int) string {
 		gutter := nameWidth + 2 + len("15:04") + 2
 
 		for _, ev := range events {
-			row := plotRow(ev.At, eventGlyph(ev), width)
+			row := plotRow(ev.At, start, end, eventGlyph(ev), width)
 			fmt.Fprintf(
 				&b, "%-*s  %s  %s\n",
-				nameWidth, ev.Selector, ev.At.Format("15:04"), row,
+				nameWidth, ev.Selector, ev.At.In(zone).Format("15:04"), row,
 			)
 		}
 
@@ -98,6 +98,26 @@ func render(c calc.Calc, requested []string, width int) string {
 		writeUnavailable(&b, unavailable)
 	}
 	return b.String()
+}
+
+// dayWindow returns the local calendar day the diagram covers and the zone its
+// clock labels use. A calculation from Init covers the day it was calculated
+// for; a Calc built by hand falls back to its timestamp. Events outside this
+// window are reported separately, so a time on the previous or next date can
+// never be plotted on the wrong side of the axis.
+func dayWindow(c calc.Calc) (start, end time.Time, zone *time.Location) {
+	anchor := c.Time.Time
+	zone = anchor.Location()
+	if dayStart, _ := c.DayWindow(); !dayStart.IsZero() {
+		anchor = dayStart
+		// Init converts event times to time.Local, so the diagram uses that
+		// zone for both its labels and its day boundaries.
+		zone = time.Local
+	}
+	year, month, day := anchor.Date()
+	start = time.Date(year, month, day, 0, 0, 0, 0, zone)
+	end = time.Date(year, month, day+1, 0, 0, 0, 0, zone)
+	return start, end, zone
 }
 
 // writeUnavailable lists events without a time, wrapping long catalog lists so
@@ -134,31 +154,14 @@ func dailyMoonEvent(event string) bool {
 	}
 }
 
-// eventsOf collects the sun and moon events that occur on the calculation's
-// day.
-func eventsOf(c calc.Calc) []Event {
-	events := make([]Event, 0, len(c.Sun)+len(c.Moon))
+// eventsOf collects the events that occur inside the displayed day window.
+// The window, not the calculation's daily bookkeeping, decides what is on the
+// axis, so an event that falls on the previous or next local date is not drawn
+// on the wrong side of the diagram.
+func eventsOf(c calc.Calc, start, end time.Time) []Event {
+	events := make([]Event, 0, len(c.Sun)+len(c.Moon)+len(c.Season))
 	addEvent := func(selector string, at time.Time) {
-		if at.IsZero() || !c.IsDaily(selector) {
-			return
-		}
-		events = append(events, Event{Selector: selector, At: at})
-	}
-	for key, at := range c.Sun {
-		addEvent("sun."+key, at)
-	}
-	for key, at := range c.Moon {
-		addEvent("moon."+key, at)
-	}
-	return events
-}
-
-// nextEvents collects sun and moon events that do not occur on the calculation
-// day, so the diagram can name their next occurrence.
-func nextEvents(c calc.Calc) []Event {
-	events := make([]Event, 0, len(c.Sun)+len(c.Moon))
-	addEvent := func(selector string, at time.Time) {
-		if at.IsZero() || c.IsDaily(selector) {
+		if at.IsZero() || at.Before(start) || !at.Before(end) {
 			return
 		}
 		events = append(events, Event{Selector: selector, At: at})
@@ -170,9 +173,29 @@ func nextEvents(c calc.Calc) []Event {
 		addEvent("moon."+key, at)
 	}
 	for key, at := range c.Season {
-		if !at.IsZero() {
-			events = append(events, Event{Selector: "season." + key, At: at})
+		addEvent("season."+key, at)
+	}
+	return events
+}
+
+// nextEvents collects events outside the displayed day window, so the diagram
+// can name their occurrence instead of dropping them.
+func nextEvents(c calc.Calc, start, end time.Time) []Event {
+	events := make([]Event, 0, len(c.Sun)+len(c.Moon)+len(c.Season))
+	addEvent := func(selector string, at time.Time) {
+		if at.IsZero() || (!at.Before(start) && at.Before(end)) {
+			return
 		}
+		events = append(events, Event{Selector: selector, At: at})
+	}
+	for key, at := range c.Sun {
+		addEvent("sun."+key, at)
+	}
+	for key, at := range c.Moon {
+		addEvent("moon."+key, at)
+	}
+	for key, at := range c.Season {
+		addEvent("season."+key, at)
 	}
 	return events
 }
@@ -201,11 +224,13 @@ func plotWidthFor(columns int, events []Event) int {
 }
 
 // currentTimeMarker returns the calculation timestamp when it falls inside the
-// displayed day.
-func currentTimeMarker(c calc.Calc) (time.Time, bool) {
-	start, end := c.DayWindow()
+// displayed day. A Calc built by hand has no day window and gets no marker.
+func currentTimeMarker(c calc.Calc, start, end time.Time) (time.Time, bool) {
+	if dayStart, _ := c.DayWindow(); dayStart.IsZero() {
+		return time.Time{}, false
+	}
 	now := c.Time.Time
-	if start.IsZero() || now.IsZero() || now.Before(start) || !now.Before(end) {
+	if now.IsZero() || now.Before(start) || !now.Before(end) {
 		return time.Time{}, false
 	}
 	return now, true
@@ -221,7 +246,7 @@ func eventGlyph(ev Event) rune {
 
 // writeNextTable prints the events that are not drawn on the day axis, sorted
 // by occurrence, above the diagram.
-func writeNextTable(b *strings.Builder, events []Event) {
+func writeNextTable(b *strings.Builder, events []Event, zone *time.Location) {
 	if len(events) == 0 {
 		return
 	}
@@ -241,7 +266,7 @@ func writeNextTable(b *strings.Builder, events []Event) {
 	}
 	fmt.Fprintf(b, "%-*s  %s\n", width, "EVENT", "TIME")
 	for _, ev := range events {
-		fmt.Fprintf(b, "%-*s  %s\n", width, ev.Selector, ev.At.Format("2006-01-02 15:04:05"))
+		fmt.Fprintf(b, "%-*s  %s\n", width, ev.Selector, ev.At.In(zone).Format("2006-01-02 15:04:05"))
 	}
 	b.WriteString("\n")
 }
@@ -292,28 +317,9 @@ func unavailableEvents(c calc.Calc, requested []string) []string {
 	return unavailable
 }
 
-// dayOf returns the calendar date the diagram describes. Solar noon is the
-// most reliable anchor when it is available; otherwise the earliest event or
-// the calculation timestamp is used.
-func dayOf(c calc.Calc, events []Event) time.Time {
-	if noon, ok := c.Sun["solar_noon"]; ok && !noon.IsZero() {
-		return noon
-	}
-	var earliest time.Time
-	for _, ev := range events {
-		if earliest.IsZero() || ev.At.Before(earliest) {
-			earliest = ev.At
-		}
-	}
-	if !earliest.IsZero() {
-		return earliest
-	}
-	return c.Time.Time
-}
-
 // plotRow returns one event row: a border, guides at the intermediate ticks,
 // and the event marker at its position on the day.
-func plotRow(at time.Time, glyph rune, width int) string {
+func plotRow(at, start, end time.Time, glyph rune, width int) string {
 	row := make([]rune, width+1)
 	for i := range row {
 		row[i] = ' '
@@ -323,20 +329,19 @@ func plotRow(at time.Time, glyph rune, width int) string {
 	}
 	row[0] = '|'
 	row[width] = '|'
-	row[column(at, width)] = glyph
+	row[column(at, start, end, width)] = glyph
 	return string(row)
 }
 
-// clockSeconds returns the second of the day a time is drawn at.
-func clockSeconds(at time.Time) int {
-	return at.Hour()*3600 + at.Minute()*60 + at.Second()
-}
-
-// column maps the clock time of at to a plot column. Seconds are included so
-// events a few minutes apart stay individually visible where width permits.
-func column(at time.Time, width int) int {
-	seconds := clockSeconds(at)
-	col := seconds * width / (24 * 60 * 60)
+// column maps the instant at to a plot column within the day window. The full
+// window span is used so a daylight-saving day stays proportionally correct.
+func column(at, start, end time.Time, width int) int {
+	span := end.Sub(start)
+	if span <= 0 {
+		return 0
+	}
+	seconds := at.Sub(start).Seconds()
+	col := int(seconds / span.Seconds() * float64(width))
 	if col < 0 {
 		return 0
 	}

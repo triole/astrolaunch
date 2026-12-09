@@ -4,6 +4,9 @@ import (
 	"astrolaunch/src/calc"
 	"astrolaunch/src/conf"
 	"astrolaunch/src/logger"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +120,43 @@ func TestWaitAndRunForceDoesNotWait(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "exec operation forced") {
 		t.Fatalf("forced wait did not run immediately:\n%s", buf.String())
+	}
+}
+
+func TestRunSharesTriggerAcrossCommands(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	la := Launch{
+		Conf: conf.Conf{Content: conf.ConfContent{
+			Operations: []conf.Operation{
+				{
+					Name:   "slow",
+					Events: []string{"sun.dawn"},
+					Range:  conf.Range{Pre: "1h", Post: "100ms"},
+					Exec:   [][]string{{"sh", "-c", "sleep 1"}},
+				},
+				{
+					Name:   "second",
+					Events: []string{"sun.dawn"},
+					Range:  conf.Range{Pre: "1h", Post: "100ms"},
+					Exec: [][]string{{
+						"sh", "-c", fmt.Sprintf("printf x > %q", marker),
+					}},
+				},
+			},
+		}},
+		Calc: calc.Calc{Sun: map[string]time.Time{"dawn": time.Now()}},
+		Lg:   testLogger(t),
+	}
+
+	if code := la.Run(); code != 0 {
+		t.Fatalf("Run() = %d, want 0", code)
+	}
+	by, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatalf("second command did not run: %v", err)
+	}
+	if string(by) != "x" {
+		t.Fatalf("second command wrote %q, want %q", by, "x")
 	}
 }
 

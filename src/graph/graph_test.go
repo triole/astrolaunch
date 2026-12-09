@@ -105,19 +105,21 @@ func TestRenderEmptyCalculation(t *testing.T) {
 }
 
 func TestColumnClampsToDay(t *testing.T) {
+	start := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(24 * time.Hour)
 	tests := []struct {
 		name string
 		at   time.Time
 		want int
 	}{
-		{name: "midnight", at: time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC), want: 0},
+		{name: "midnight", at: start, want: 0},
 		{name: "noon", at: time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC), want: 30},
 		{name: "last minute", at: time.Date(2024, 6, 1, 23, 59, 0, 0, time.UTC), want: 59},
 		{name: "odd hour", at: time.Date(2024, 6, 1, 6, 0, 0, 0, time.UTC), want: 15},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := column(tc.at, DefaultWidth); got != tc.want {
+			if got := column(tc.at, start, end, DefaultWidth); got != tc.want {
 				t.Fatalf("column(%s) = %d, want %d", tc.at, got, tc.want)
 			}
 		})
@@ -133,7 +135,7 @@ func indexOf(runes []rune, want rune) int {
 	return -1
 }
 
-func TestRenderOrdersByClockAcrossMidnight(t *testing.T) {
+func TestRenderExcludesEventsOutsideDayWindow(t *testing.T) {
 	var c calc.Calc
 	c.Time.Time = time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	c.Sun = map[string]time.Time{
@@ -141,12 +143,34 @@ func TestRenderOrdersByClockAcrossMidnight(t *testing.T) {
 		"dawn":  time.Date(2024, 6, 1, 0, 49, 0, 0, time.UTC),
 	}
 
-	lines := strings.Split(strings.TrimSuffix(RenderWidth(c, []string{"sun.dawn", "sun.nadir"}, DefaultWidth), "\n"), "\n")
-	if !strings.HasPrefix(lines[1], "sun.dawn") {
-		t.Fatalf("first row = %q, want sun.dawn", lines[1])
+	out := RenderWidth(c, []string{"sun.dawn", "sun.nadir"}, DefaultWidth)
+	if !strings.Contains(out, "astro event times 2024-06-01") {
+		t.Fatalf("header is not the displayed day:\n%s", out)
 	}
-	if !strings.HasPrefix(lines[2], "sun.nadir") {
-		t.Fatalf("last event row = %q, want sun.nadir", lines[2])
+	if !strings.Contains(out, "sun.nadir  2024-05-31 23:05:00") {
+		t.Fatalf("event from the previous day is not listed separately:\n%s", out)
+	}
+	if strings.Contains(out, "sun.nadir  23:05  |") {
+		t.Fatalf("event from the previous day is plotted on the axis:\n%s", out)
+	}
+	if !strings.Contains(out, "sun.dawn  00:49  |") {
+		t.Fatalf("event inside the day is not plotted:\n%s", out)
+	}
+}
+
+func TestRenderPlotsSeasonOnDay(t *testing.T) {
+	var c calc.Calc
+	c.Time.Time = time.Date(2024, 6, 20, 0, 0, 0, 0, time.UTC)
+	c.Season = map[string]time.Time{
+		"summer_solstice": time.Date(2024, 6, 20, 20, 52, 0, 0, time.UTC),
+	}
+
+	out := RenderWidth(c, nil, DefaultWidth)
+	if !strings.Contains(out, "season.summer_solstice  20:52  |") {
+		t.Fatalf("season event on the day is not plotted:\n%s", out)
+	}
+	if strings.Contains(out, "events not in graph:") {
+		t.Fatalf("season event on the day is reported as out of graph:\n%s", out)
 	}
 }
 
