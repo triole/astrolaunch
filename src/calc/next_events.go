@@ -1,6 +1,7 @@
 package calc
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -24,6 +25,55 @@ func fillNextEvents(c *Calc, now time.Time) {
 	fillNextSolarEclipses(c, now)
 }
 
+// nextEventCacheValue remembers a next occurrence and the instant from which
+// it was computed. The value stays valid while now has not passed the cached
+// event and has not moved before the computation point.
+type nextEventCacheValue struct {
+	at   time.Time
+	from time.Time
+}
+
+var nextEventCache struct {
+	sync.Mutex
+	values map[string]nextEventCacheValue
+}
+
+func init() {
+	nextEventCache.values = make(map[string]nextEventCacheValue)
+}
+
+func loadCachedNext(key string, now time.Time) (time.Time, bool) {
+	nextEventCache.Lock()
+	defer nextEventCache.Unlock()
+	cached, ok := nextEventCache.values[key]
+	if !ok || now.Before(cached.from) || !cached.at.After(now) {
+		return time.Time{}, false
+	}
+	return cached.at, true
+}
+
+func storeCachedNext(key string, now, at time.Time) {
+	nextEventCache.Lock()
+	defer nextEventCache.Unlock()
+	nextEventCache.values[key] = nextEventCacheValue{at: at, from: now}
+}
+
+func cachedNextEvent(key string, now time.Time, compute func() (time.Time, bool)) (time.Time, bool) {
+	if at, ok := loadCachedNext(key, now); ok {
+		return at, true
+	}
+	at, ok := compute()
+	if !ok {
+		return time.Time{}, false
+	}
+	storeCachedNext(key, now, at)
+	return at, true
+}
+
+func sunCacheKey(key string, lat, lon float64) string {
+	return fmt.Sprintf("sun:%s:%.6f:%.6f", key, lat, lon)
+}
+
 // fillNextSun scans forward until every absent sun event has occurred. A full
 // year covers polar day and polar night boundaries.
 func fillNextSun(c *Calc, now time.Time) {
@@ -40,6 +90,16 @@ func fillNextSun(c *Calc, now time.Time) {
 		return
 	}
 
+	for key := range missing {
+		if at, ok := loadCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now); ok {
+			c.Sun[key] = at
+			delete(missing, key)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+
 	for offset := 0; offset <= 400 && len(missing) > 0; offset++ {
 		day := c.dayStart.AddDate(0, 0, offset)
 		events := sunEventsForDay(day, c.Location.Lat, c.Location.Lon)
@@ -47,6 +107,7 @@ func fillNextSun(c *Calc, now time.Time) {
 			at, ok := events[key]
 			if ok && at.After(now) {
 				c.Sun[key] = at
+				storeCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now, at)
 				delete(missing, key)
 			}
 		}
@@ -144,21 +205,32 @@ func fillMissingSunCrossings(c *Calc, now time.Time, missing map[string]struct{}
 	for key := range missing {
 		switch key {
 		case "solar_noon", "nadir":
-			at := solarNoon(base, c.Location.Lon)
-			if key == "nadir" {
-				at = at.Add(-12 * time.Hour)
+			cacheKey := sunCacheKey(key, c.Location.Lat, c.Location.Lon)
+			at, ok := cachedNextEvent(cacheKey, now, func() (time.Time, bool) {
+				at := solarNoon(base, c.Location.Lon)
+				if key == "nadir" {
+					at = at.Add(-12 * time.Hour)
+				}
+				for !at.After(now) {
+					at = at.Add(24 * time.Hour)
+				}
+				return toLocalTime(at), true
+			})
+			if ok {
+				c.Sun[key] = at
+				delete(missing, key)
 			}
-			for !at.After(now) {
-				at = at.Add(24 * time.Hour)
-			}
-			c.Sun[key] = toLocalTime(at)
-			delete(missing, key)
 		}
 	}
 
 	targets := make(map[string]sunCrossingTarget, len(missing))
 	for key := range missing {
 		if target, ok := sunCrossingTargets[key]; ok {
+			if at, ok := loadCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now); ok {
+				c.Sun[key] = at
+				delete(missing, key)
+				continue
+			}
 			targets[key] = target
 		}
 	}
@@ -172,7 +244,9 @@ func fillMissingSunCrossings(c *Calc, now time.Time, missing map[string]struct{}
 		c.Location.Lat, c.Location.Lon, targets,
 	)
 	for key, at := range found {
-		c.Sun[key] = toLocalTime(at)
+		localized := toLocalTime(at)
+		c.Sun[key] = localized
+		storeCachedNext(sunCacheKey(key, c.Location.Lat, c.Location.Lon), now, localized)
 		delete(missing, key)
 	}
 }
@@ -225,38 +299,56 @@ func fillNextMoonCulminations(c *Calc, now time.Time) {
 
 // fillNextMoonNodes finds the next ascending or descending node crossing.
 func fillNextMoonNodes(c *Calc, now time.Time) {
-	missingNorth := !hasKey(c.Moon, "node_north")
-	missingSouth := !hasKey(c.Moon, "node_south")
-	if !missingNorth && !missingSouth {
-		return
+	for _, node := range []struct {
+		key   string
+		north bool
+	}{
+		{key: "node_north", north: true},
+		{key: "node_south", north: false},
+	} {
+		if hasKey(c.Moon, node.key) {
+			continue
+		}
+		at, ok := cachedNextEvent("node:"+node.key, now, func() (time.Time, bool) {
+			return nextMoonNodeCrossing(now, node.north)
+		})
+		if ok {
+			c.Moon[node.key] = toLocalTime(at)
+		}
 	}
+}
 
+func nextMoonNodeCrossing(after time.Time, north bool) (time.Time, bool) {
 	const step = 6 * time.Hour
 	const horizon = 45 * 24 * time.Hour
-	previousTime, previous := now, lunarLatitude(now)
-	for at := now.Add(step); at.Sub(now) <= horizon && (missingNorth || missingSouth); at = at.Add(step) {
+	previousTime, previous := after, lunarLatitude(after)
+	for at := after.Add(step); at.Sub(after) <= horizon; at = at.Add(step) {
 		latitude := lunarLatitude(at)
-		if missingNorth && previous < 0 && latitude >= 0 {
-			c.Moon["node_north"] = toLocalTime(refineLatitudeCrossing(previousTime, at))
-			missingNorth = false
-		}
-		if missingSouth && previous > 0 && latitude <= 0 {
-			c.Moon["node_south"] = toLocalTime(refineLatitudeCrossing(previousTime, at))
-			missingSouth = false
+		crossed := (north && previous < 0 && latitude >= 0) ||
+			(!north && previous > 0 && latitude <= 0)
+		if crossed {
+			return refineLatitudeCrossing(previousTime, at), true
 		}
 		previousTime, previous = at, latitude
 	}
+	return time.Time{}, false
 }
 
 // fillNextMoonDeclination finds the next declination maximum or minimum.
 func fillNextMoonDeclination(c *Calc, now time.Time) {
 	if !hasKey(c.Moon, "declination_max") {
-		if at, ok := nextValueExtreme(now, 45*24*time.Hour, lunarDeclination, false); ok {
+		at, ok := cachedNextEvent("declination_max", now, func() (time.Time, bool) {
+			return nextValueExtreme(now, 45*24*time.Hour, lunarDeclination, false)
+		})
+		if ok {
 			c.Moon["declination_max"] = toLocalTime(at)
 		}
 	}
 	if !hasKey(c.Moon, "declination_min") {
-		if at, ok := nextValueExtreme(now, 45*24*time.Hour, lunarDeclination, true); ok {
+		at, ok := cachedNextEvent("declination_min", now, func() (time.Time, bool) {
+			return nextValueExtreme(now, 45*24*time.Hour, lunarDeclination, true)
+		})
+		if ok {
 			c.Moon["declination_min"] = toLocalTime(at)
 		}
 	}
@@ -268,7 +360,9 @@ func fillNextPhases(c *Calc, now time.Time) {
 		if hasKey(c.Moon, phase.key) {
 			continue
 		}
-		at, ok := angleCrossing(now, now.Add(45*24*time.Hour), phase.angle, moonElongation)
+		at, ok := cachedNextEvent("phase:"+phase.key, now, func() (time.Time, bool) {
+			return angleCrossing(now, now.Add(45*24*time.Hour), phase.angle, moonElongation)
+		})
 		if ok {
 			c.Moon[phase.key] = toLocalTime(at)
 		}
@@ -282,12 +376,18 @@ func fillNextApsides(c *Calc, now time.Time) {
 		return value
 	}
 	if !hasKey(c.Moon, "perigee") {
-		if at, ok := nextValueExtreme(now, 45*24*time.Hour, distance, true); ok {
+		at, ok := cachedNextEvent("apsis:perigee", now, func() (time.Time, bool) {
+			return nextValueExtreme(now, 45*24*time.Hour, distance, true)
+		})
+		if ok {
 			c.Moon["perigee"] = toLocalTime(at)
 		}
 	}
 	if !hasKey(c.Moon, "apogee") {
-		if at, ok := nextValueExtreme(now, 45*24*time.Hour, distance, false); ok {
+		at, ok := cachedNextEvent("apsis:apogee", now, func() (time.Time, bool) {
+			return nextValueExtreme(now, 45*24*time.Hour, distance, false)
+		})
+		if ok {
 			c.Moon["apogee"] = toLocalTime(at)
 		}
 	}
@@ -333,7 +433,10 @@ func fillNextLibration(c *Calc, now time.Time) {
 		if hasKey(c.Moon, target.key) {
 			continue
 		}
-		if at, ok := nextValueExtreme(now, 45*24*time.Hour, target.value, target.minimum); ok {
+		at, ok := cachedNextEvent("libration:"+target.key, now, func() (time.Time, bool) {
+			return nextValueExtreme(now, 45*24*time.Hour, target.value, target.minimum)
+		})
+		if ok {
 			c.Moon[target.key] = toLocalTime(at)
 		}
 	}

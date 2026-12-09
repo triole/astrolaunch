@@ -35,7 +35,7 @@ func addMoonPhases(moon tMoonLight, start, end time.Time) {
 
 // addMoonApsides stores perigee and apogee when they occur within the day.
 func addMoonApsides(moon tMoonLight, start, end time.Time) {
-	const step = 10 * time.Minute
+	const step = 30 * time.Minute
 	distance := func(at time.Time) float64 {
 		_, _, value := lunarPosition(at)
 		return value
@@ -72,7 +72,7 @@ type librationSample struct {
 // addLunarLibration stores the geocentric optical libration extrema that occur
 // within the day. Topocentric (diurnal) libration is not modelled.
 func addLunarLibration(moon tMoonLight, start, end time.Time) {
-	const step = 10 * time.Minute
+	const step = 30 * time.Minute
 
 	from, to := start.Add(-step), end.Add(step)
 	samples := make([]librationSample, 0, int(to.Sub(from)/step)+1)
@@ -308,7 +308,7 @@ func lunarDeclination(at time.Time) float64 {
 
 // addMoonNodes stores ecliptic node crossings that occur within the day.
 func addMoonNodes(moon tMoonLight, start, end time.Time) {
-	const step = 10 * time.Minute
+	const step = 30 * time.Minute
 
 	from, to := start.Add(-step), end.Add(step)
 	previousTime, previous := from, lunarLatitude(from)
@@ -347,7 +347,7 @@ func refineLatitudeCrossing(lo, hi time.Time) time.Time {
 
 // addMoonDeclinationExtrema stores the day's declination maximum and minimum.
 func addMoonDeclinationExtrema(moon tMoonLight, start, end time.Time) {
-	const step = 10 * time.Minute
+	const step = 30 * time.Minute
 
 	from, to := start.Add(-step), end.Add(step)
 	previousTime, previous := from, lunarDeclination(from)

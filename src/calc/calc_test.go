@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -224,6 +225,31 @@ func TestPolarSunCatalogComplete(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCachedNextEventsMatchIndividualRuns(t *testing.T) {
+	const lat, lon = 52.52, 13.4
+	start := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	const days = 14
+
+	forward := make([]Calc, days)
+	for i := range forward {
+		forward[i] = Init(start.AddDate(0, 0, i), lat, lon)
+	}
+	// Re-run backwards so the next-event cache is consulted out of order. Every
+	// day must still produce the same values as an uncached run.
+	for i := days - 1; i >= 0; i-- {
+		got := Init(start.AddDate(0, 0, i), lat, lon)
+		if !reflect.DeepEqual(got.Sun, forward[i].Sun) {
+			t.Fatalf("day %d sun events changed after cache reuse", i)
+		}
+		if !reflect.DeepEqual(got.Moon, forward[i].Moon) {
+			t.Fatalf("day %d moon events changed after cache reuse", i)
+		}
+		if !reflect.DeepEqual(got.Season, forward[i].Season) {
+			t.Fatalf("day %d season events changed after cache reuse", i)
+		}
 	}
 }
 

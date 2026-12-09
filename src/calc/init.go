@@ -3,6 +3,7 @@ package calc
 import (
 	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/sixdouglas/suncalc"
@@ -143,18 +144,22 @@ func nextSeason(now time.Time) tSeason {
 	next := make(tSeason, len(validSeasonEvents))
 	years := []int{now.Year(), now.Year() + 1}
 
-	for _, def := range seasonDefinitions {
+	for i, def := range seasonDefinitions {
 		for _, year := range years {
-			at, ok := seasonEvent(year, def)
+			at, ok := cachedSeasonEvent(0, i, year, func() (time.Time, bool) {
+				return seasonEvent(year, def)
+			})
 			if !ok {
 				continue
 			}
 			keepNextSeason(next, def.keys, at, now)
 		}
 	}
-	for _, def := range apsisDefinitions {
+	for i, def := range apsisDefinitions {
 		for _, year := range years {
-			at, ok := apsisEvent(year, def)
+			at, ok := cachedSeasonEvent(1, i, year, func() (time.Time, bool) {
+				return apsisEvent(year, def)
+			})
 			if !ok {
 				continue
 			}
@@ -162,6 +167,35 @@ func nextSeason(now time.Time) tSeason {
 		}
 	}
 	return next
+}
+
+// seasonEventCache keeps the yearly seasonal and apsis instants. They are
+// global and deterministic, so a multi-day range would otherwise recompute the
+// same VSOP searches for every day.
+type seasonEventCacheKey struct {
+	scope uint8 // 0 = season definitions, 1 = apsis definitions
+	index int
+	year  int
+}
+
+type seasonEventCacheValue struct {
+	at time.Time
+	ok bool
+}
+
+var seasonEventsCache sync.Map // map[seasonEventCacheKey]seasonEventCacheValue
+
+func cachedSeasonEvent(
+	scope uint8, index, year int, compute func() (time.Time, bool),
+) (time.Time, bool) {
+	key := seasonEventCacheKey{scope: scope, index: index, year: year}
+	if value, ok := seasonEventsCache.Load(key); ok {
+		cached := value.(seasonEventCacheValue)
+		return cached.at, cached.ok
+	}
+	at, ok := compute()
+	seasonEventsCache.Store(key, seasonEventCacheValue{at: at, ok: ok})
+	return at, ok
 }
 
 // keepNextSeason stores at under every key when it is upcoming and earlier than
@@ -384,7 +418,7 @@ func sunCrossing(lo, hi time.Time, lat, lon, angleDeg float64) (time.Time, bool)
 // set. Sampling is bounded by the day, so an extremum outside it is not
 // reported.
 func moonCulminations(date time.Time, lat, lon float64) (transit, nadir time.Time) {
-	const step = 10 * time.Minute
+	const step = 30 * time.Minute
 
 	start := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
 	end := start.Add(24 * time.Hour)
