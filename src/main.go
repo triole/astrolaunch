@@ -168,6 +168,7 @@ func main() {
 	case "list":
 		printEventKeys("sun", clc.Sun)
 		printEventKeys("moon", clc.Moon)
+		printEventKeys("season", clc.Season)
 		closeLogger(lg)
 		os.Exit(0)
 	}
@@ -409,6 +410,7 @@ func filterCalcEvents(c calc.Calc, selectors []string) calc.Calc {
 	}
 	sun := make(map[string]time.Time, len(c.Sun))
 	moon := make(map[string]time.Time, len(c.Moon))
+	season := make(map[string]time.Time, len(c.Season))
 	for _, selector := range selectors {
 		source, event, err := calc.ParseSelector(selector)
 		if err != nil {
@@ -423,10 +425,15 @@ func filterCalcEvents(c calc.Calc, selectors []string) calc.Calc {
 			if at, ok := c.Moon[event]; ok {
 				moon[event] = at
 			}
+		case "season":
+			if at, ok := c.Season[event]; ok {
+				season[event] = at
+			}
 		}
 	}
 	c.Sun = sun
 	c.Moon = moon
+	c.Season = season
 	return c
 }
 

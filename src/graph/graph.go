@@ -42,7 +42,7 @@ func Render(c calc.Calc, requested []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "astro event times %s\n", dayOf(c, events).Format("2006-01-02"))
 	if len(events) == 0 {
-		b.WriteString("no events for this date\n")
+		b.WriteString("no daily events for this date\n")
 	} else {
 		sort.SliceStable(events, func(i, j int) bool {
 			left, right := clockSeconds(events[i].At), clockSeconds(events[j].At)
@@ -82,7 +82,34 @@ func Render(c calc.Calc, requested []string) string {
 	if len(unavailable) > 0 {
 		writeUnavailable(&b, unavailable)
 	}
+	writeSeason(&b, c)
 	return b.String()
+}
+
+// writeSeason appends the next upcoming seasonal instants. They are global and
+// independent of the diagram's day, so they never appear as timed rows.
+func writeSeason(b *strings.Builder, c calc.Calc) {
+	keys := make([]string, 0, len(c.Season))
+	for key, at := range c.Season {
+		if !at.IsZero() {
+			keys = append(keys, key)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if c.Season[keys[i]].Equal(c.Season[keys[j]]) {
+			return keys[i] < keys[j]
+		}
+		return c.Season[keys[i]].Before(c.Season[keys[j]])
+	})
+	width := 0
+	for _, key := range keys {
+		if len(key) > width {
+			width = len(key)
+		}
+	}
+	for _, key := range keys {
+		fmt.Fprintf(b, "next season.%-*s  %s\n", width, key, c.Season[key].Format("2006-01-02 15:04"))
+	}
 }
 
 // writeUnavailable lists events without a time, wrapping long catalog lists so
@@ -152,6 +179,8 @@ func unavailableEvents(c calc.Calc, requested []string) []string {
 			at = c.Sun[event]
 		case "moon":
 			at = c.Moon[event]
+		case "season":
+			at = c.Season[event]
 		}
 		if at.IsZero() {
 			unavailable = append(unavailable, selector)

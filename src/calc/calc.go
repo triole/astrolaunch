@@ -28,16 +28,29 @@ var validMoonEvents = map[string]struct{}{
 	"nadir": {}, "rise": {}, "set": {}, "transit": {},
 }
 
+// validSeasonEvents holds the next upcoming instance of each seasonal type.
+// Unlike sun and moon events they are always present.
+var validSeasonEvents = map[string]struct{}{
+	"aphelion": {}, "autumn_equinox": {},
+	"cross_quarter_autumn": {}, "cross_quarter_spring": {},
+	"cross_quarter_summer": {}, "cross_quarter_winter": {},
+	"equinox": {}, "perihelion": {}, "solstice": {},
+	"spring_equinox": {}, "summer_solstice": {}, "winter_solstice": {},
+}
+
 // EventSelectors returns every selector ParseSelector accepts, sorted. The list
 // includes events that may have no time for a particular date and location,
 // such as an astronomical night in summer or a sunrise in polar night.
 func EventSelectors() []string {
-	selectors := make([]string, 0, len(validSunEvents)+len(validMoonEvents))
+	selectors := make([]string, 0, len(validSunEvents)+len(validMoonEvents)+len(validSeasonEvents))
 	for key := range validSunEvents {
 		selectors = append(selectors, "sun."+key)
 	}
 	for key := range validMoonEvents {
 		selectors = append(selectors, "moon."+key)
+	}
+	for key := range validSeasonEvents {
+		selectors = append(selectors, "season."+key)
 	}
 	sort.Strings(selectors)
 	return selectors
@@ -50,7 +63,7 @@ func ParseSelector(ra string) (source, event string, err error) {
 	arr := strings.Split(ra, ".")
 	if len(arr) != 2 {
 		return "", "", fmt.Errorf(
-			"invalid astro event %q, expected <sun|moon>.<event>: %w", ra, ErrInvalidSelector,
+			"invalid astro event %q, expected <sun|moon|season>.<event>: %w", ra, ErrInvalidSelector,
 		)
 	}
 
@@ -61,9 +74,11 @@ func ParseSelector(ra string) (source, event string, err error) {
 		valid = validSunEvents
 	case "moon":
 		valid = validMoonEvents
+	case "season":
+		valid = validSeasonEvents
 	default:
 		return "", "", fmt.Errorf(
-			"unknown astro source %q, expected sun or moon: %w", arr[0], ErrInvalidSelector,
+			"unknown astro source %q, expected sun, moon or season: %w", arr[0], ErrInvalidSelector,
 		)
 	}
 	if arr[1] == "" {
@@ -92,6 +107,8 @@ func (calc Calc) GetTime(ra string) (time.Time, error) {
 		tim, ok = calc.Sun[event]
 	case "moon":
 		tim, ok = calc.Moon[event]
+	case "season":
+		tim, ok = calc.Season[event]
 	}
 
 	// ParseSelector validated the name, so a missing entry has no time for this

@@ -96,7 +96,7 @@ func TestRenderEmptyCalculation(t *testing.T) {
 	if !strings.Contains(out, "astro event times 2024-06-01") {
 		t.Fatalf("empty graph header missing:\n%s", out)
 	}
-	if !strings.Contains(out, "no events for this date") {
+	if !strings.Contains(out, "no daily events for this date") {
 		t.Fatalf("empty graph notice missing:\n%s", out)
 	}
 	if strings.Contains(out, string(marker)) {
@@ -171,6 +171,45 @@ func TestRenderReportsUnavailableEvents(t *testing.T) {
 	for _, want := range []string{"sun.night", "sun.night_end", "moon.set"} {
 		if !strings.Contains(catalog, want) {
 			t.Fatalf("catalog check missing %q:\n%s", want, catalog)
+		}
+	}
+}
+
+func TestRenderShowsNextSeason(t *testing.T) {
+	c := testCalc()
+	c.Season = map[string]time.Time{
+		"cross_quarter_summer": time.Date(2024, 8, 7, 0, 8, 0, 0, time.UTC),
+		"equinox":              time.Date(2024, 9, 22, 12, 44, 0, 0, time.UTC),
+		"solstice":             time.Date(2024, 12, 21, 9, 21, 0, 0, time.UTC),
+		"summer_solstice":      time.Date(2025, 6, 21, 2, 42, 0, 0, time.UTC),
+	}
+
+	out := Render(c, nil)
+	previous := -1
+	for _, want := range []struct {
+		key  string
+		when string
+	}{
+		{key: "cross_quarter_summer", when: "2024-08-07 00:08"},
+		{key: "equinox", when: "2024-09-22 12:44"},
+		{key: "solstice", when: "2024-12-21 09:21"},
+		{key: "summer_solstice", when: "2025-06-21 02:42"},
+	} {
+		selector := "next season." + want.key
+		index := strings.Index(out, selector)
+		if index < 0 {
+			t.Fatalf("graph missing %q:\n%s", selector, out)
+		}
+		if index < previous {
+			t.Fatalf("season events are not chronological:\n%s", out)
+		}
+		previous = index
+		lineEnd := strings.Index(out[index:], "\n")
+		if lineEnd < 0 {
+			lineEnd = len(out) - index
+		}
+		if !strings.Contains(out[index:index+lineEnd], want.when) {
+			t.Fatalf("season %q is missing %q:\n%s", selector, want.when, out)
 		}
 	}
 }

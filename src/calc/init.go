@@ -14,6 +14,45 @@ import (
 // fills the gap between golden hour and civil twilight.
 const blueHourAngle = -4.0
 
+// radPerDegree converts degrees to radians.
+const radPerDegree = math.Pi / 180
+
+// seasonDefinition is one point of the solar year, identified by the sun's
+// apparent ecliptic longitude. Keys lists the selectors it feeds; the cardinal
+// points also feed their seasonal aliases. The nominal day is only the center of
+// a search window, because the exact date moves by a day or two between years.
+type seasonDefinition struct {
+	keys      []string
+	month     time.Month
+	day       int
+	longitude float64
+}
+
+var seasonDefinitions = []seasonDefinition{
+	{keys: []string{"cross_quarter_winter"}, month: time.February, day: 4, longitude: 315},
+	{keys: []string{"equinox", "spring_equinox"}, month: time.March, day: 20, longitude: 0},
+	{keys: []string{"cross_quarter_spring"}, month: time.May, day: 5, longitude: 45},
+	{keys: []string{"solstice", "summer_solstice"}, month: time.June, day: 21, longitude: 90},
+	{keys: []string{"cross_quarter_summer"}, month: time.August, day: 7, longitude: 135},
+	{keys: []string{"equinox", "autumn_equinox"}, month: time.September, day: 22, longitude: 180},
+	{keys: []string{"cross_quarter_autumn"}, month: time.November, day: 7, longitude: 225},
+	{keys: []string{"solstice", "winter_solstice"}, month: time.December, day: 21, longitude: 270},
+}
+
+// apsisDefinition is one end of Earth's orbit. minimum selects perihelion;
+// otherwise the event is aphelion.
+type apsisDefinition struct {
+	key     string
+	month   time.Month
+	day     int
+	minimum bool
+}
+
+var apsisDefinitions = []apsisDefinition{
+	{key: "perihelion", month: time.January, day: 4, minimum: true},
+	{key: "aphelion", month: time.July, day: 5, minimum: false},
+}
+
 // Init calculates astro events for the calendar date in now. Sun times are
 // anchored near local solar noon so that western longitudes do not roll back
 // to the previous day.
@@ -72,15 +111,220 @@ func initAt(now, date time.Time, lat, lon float64) (calc Calc) {
 			calc.Sun["blue_hour"] = toLocalTime(at)
 		}
 	}
+
+	// Equinoxes and solstices are global instants, independent of the location
+	// and of the date being calculated. Both maps always hold the next
+	// upcoming instance after now.
+	calc.Season = nextSeason(now)
 	calc.Day.Length, calc.Day.LengthHR = dayLength(calc.Sun, noon, lat, lon)
 	return
+}
+
+// nextSeason returns the next upcoming instance of each seasonal selector after
+// now. Two years of candidates are enough for the next instance of each type.
+func nextSeason(now time.Time) tSeason {
+	next := make(tSeason, len(validSeasonEvents))
+	years := []int{now.Year(), now.Year() + 1}
+
+	for _, def := range seasonDefinitions {
+		for _, year := range years {
+			at, ok := seasonEvent(year, def)
+			if !ok {
+				continue
+			}
+			keepNextSeason(next, def.keys, at, now)
+		}
+	}
+	for _, def := range apsisDefinitions {
+		for _, year := range years {
+			at, ok := apsisEvent(year, def)
+			if !ok {
+				continue
+			}
+			keepNextSeason(next, []string{def.key}, at, now)
+		}
+	}
+	return next
+}
+
+// keepNextSeason stores at under every key when it is upcoming and earlier than
+// the instance already found for that key.
+func keepNextSeason(next tSeason, keys []string, at, now time.Time) {
+	if at.Before(now) {
+		return
+	}
+	for _, key := range keys {
+		if current, exists := next[key]; !exists || at.Before(current) {
+			next[key] = toLocalTime(at)
+		}
+	}
+}
+
+// seasonEvent finds def in year. The search window is wide enough for the few
+// days a solar-longitude event can move from year to year.
+func seasonEvent(year int, def seasonDefinition) (time.Time, bool) {
+	center := time.Date(year, def.month, def.day, 0, 0, 0, 0, time.UTC)
+	return solarLongitudeCrossing(
+		center.AddDate(0, 0, -3), center.AddDate(0, 0, 3), def.longitude,
+	)
+}
+
+// apsisEvent finds perihelion or aphelion in year. The window is wide enough to
+// contain the single extremum even when the date moves by several days.
+func apsisEvent(year int, def apsisDefinition) (time.Time, bool) {
+	center := time.Date(year, def.month, def.day, 0, 0, 0, 0, time.UTC)
+	return distanceExtreme(
+		center.AddDate(0, 0, -10), center.AddDate(0, 0, 10), def.minimum,
+	)
+}
+
+// distanceExtreme returns the first local minimum or maximum of the Earth-Sun
+// distance in [start, end].
+func distanceExtreme(start, end time.Time, minimum bool) (time.Time, bool) {
+	const step = 6 * time.Hour
+
+	prevT, prev := start, earthSunDistance(start)
+	curT, cur := start.Add(step), earthSunDistance(start.Add(step))
+	for nextT := curT.Add(step); !nextT.After(end); nextT = nextT.Add(step) {
+		next := earthSunDistance(nextT)
+		if minimum && cur < prev && cur <= next {
+			return refineDistance(prevT, nextT, true), true
+		}
+		if !minimum && cur > prev && cur >= next {
+			return refineDistance(prevT, nextT, false), true
+		}
+		prevT, prev, curT, cur = curT, cur, nextT, next
+	}
+	return time.Time{}, false
+}
+
+// refineDistance narrows a bracketed distance extremum to a second.
+func refineDistance(lo, hi time.Time, minimum bool) time.Time {
+	for hi.Sub(lo) > time.Second {
+		third := hi.Sub(lo) / 3
+		left, right := lo.Add(third), hi.Add(-third)
+		leftDistance, rightDistance := earthSunDistance(left), earthSunDistance(right)
+		better := leftDistance < rightDistance
+		if !minimum {
+			better = leftDistance > rightDistance
+		}
+		if better {
+			hi = right
+		} else {
+			lo = left
+		}
+	}
+	return lo.Add(hi.Sub(lo) / 2)
+}
+
+// julianDay returns the Julian Day for at. The Unix epoch is JD 2440587.5.
+func julianDay(at time.Time) float64 {
+	return float64(at.UTC().UnixMilli())/86400000 + 2440587.5
+}
+
+// vsopValue evaluates a VSOP87 series set at tau Julian millennia since J2000.0
+// and returns the sum in its base unit (1e-8 radians or AU).
+func vsopValue(series []vsopSeries, tau float64) float64 {
+	total, power := 0.0, 1.0
+	for _, terms := range series {
+		sum := 0.0
+		for _, term := range terms {
+			sum += term.a * math.Cos(term.b+term.c*tau)
+		}
+		total += sum * power
+		power *= tau
+	}
+	return total / 1e8
+}
+
+// earthHeliocentric returns Earth's heliocentric ecliptic longitude in radians
+// and radius vector in AU.
+func earthHeliocentric(at time.Time) (longitude, radius float64) {
+	tau := (julianDay(at) - 2451545.0) / 365250.0
+	return vsopValue(earthLongitude, tau), vsopValue(earthRadius, tau)
+}
+
+// earthSunDistance returns the Earth-Sun distance in AU.
+func earthSunDistance(at time.Time) float64 {
+	_, radius := earthHeliocentric(at)
+	return radius
+}
+
+// nutationLongitude returns the nutation in longitude in arcseconds, using the
+// four dominant terms of Meeus, Astronomical Algorithms, chapter 22.
+func nutationLongitude(at time.Time) float64 {
+	t := (julianDay(at) - 2451545.0) / 36525.0
+	omega := (125.04452 - 1934.136261*t + 0.0020708*t*t + t*t*t/450000) * radPerDegree
+	sun := (280.4665 + 36000.7698*t) * radPerDegree
+	moon := (218.3165 + 481267.8813*t) * radPerDegree
+	return -17.20*math.Sin(omega) -
+		1.32*math.Sin(2*sun) -
+		0.23*math.Sin(2*moon) +
+		0.21*math.Sin(2*omega)
+}
+
+// solarLongitude returns the sun's apparent geocentric ecliptic longitude in
+// radians. The truncated VSOP87 series is accurate enough that season instants
+// match published times to within a few minutes; suncalc's own simpler model
+// drifts by several hours for these events.
+func solarLongitude(at time.Time) float64 {
+	longitude, radius := earthHeliocentric(at)
+	correction := nutationLongitude(at)/3600 - 20.4898/(3600*radius)
+	return longitude + math.Pi + correction*radPerDegree
+}
+
+// solarLongitudeCrossing returns the instant in [start, end] at which the sun's
+// apparent longitude passes targetDeg. Each target is reached once a year, so a
+// window of a few days contains at most one crossing.
+func solarLongitudeCrossing(start, end time.Time, targetDeg float64) (time.Time, bool) {
+	const step = 6 * time.Hour
+	target := targetDeg * radPerDegree
+	modDelta := func(at time.Time) float64 {
+		delta := math.Mod(solarLongitude(at)-target, 2*math.Pi)
+		if delta < 0 {
+			delta += 2 * math.Pi
+		}
+		return delta
+	}
+
+	// One step before start brackets a crossing exactly at midnight.
+	prevT, prev := start.Add(-step), modDelta(start.Add(-step))
+	for curT := start; !curT.After(end); curT = curT.Add(step) {
+		cur := modDelta(curT)
+		if cur < prev {
+			at := refineSolarLongitude(prevT, curT, target)
+			if !at.Before(start) && !at.After(end) {
+				return at, true
+			}
+		}
+		prevT, prev = curT, cur
+	}
+	return time.Time{}, false
+}
+
+// refineSolarLongitude narrows a bracketed longitude crossing to a second.
+func refineSolarLongitude(lo, hi time.Time, target float64) time.Time {
+	delta := func(at time.Time) float64 {
+		return math.Remainder(solarLongitude(at)-target, 2*math.Pi)
+	}
+	flo := delta(lo)
+	for hi.Sub(lo) > time.Second {
+		mid := lo.Add(hi.Sub(lo) / 2)
+		fmid := delta(mid)
+		if (fmid < 0) == (flo < 0) {
+			lo, flo = mid, fmid
+		} else {
+			hi = mid
+		}
+	}
+	return lo.Add(hi.Sub(lo) / 2)
 }
 
 // sunCrossing returns the instant between lo and hi where the sun's altitude
 // crosses angleDeg. It reports false when both ends are on the same side, for
 // example when the sun never reaches that angle on this date and location.
 func sunCrossing(lo, hi time.Time, lat, lon, angleDeg float64) (time.Time, bool) {
-	target := angleDeg * math.Pi / 180
+	target := angleDeg * radPerDegree
 	altitude := func(at time.Time) float64 {
 		return suncalc.GetPosition(at, lat, lon).Altitude
 	}

@@ -2,6 +2,7 @@ package calc
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"sort"
 	"testing"
@@ -18,6 +19,7 @@ func TestParseSelector(t *testing.T) {
 	}{
 		{input: "sun.dawn", source: "sun", event: "dawn"},
 		{input: "moon.rise", source: "moon", event: "rise"},
+		{input: "season.solstice", source: "season", event: "solstice"},
 		{input: "Sun.dawn", source: "sun", event: "dawn"},
 	}
 	for _, tc := range valid {
@@ -32,7 +34,8 @@ func TestParseSelector(t *testing.T) {
 
 	invalid := []string{
 		"", "dawn", "mars.dawn", "sun.", ".dawn", "sun.dawn.extra",
-		"sun.nope", "moon.nope", "sun.DAWN", "sun. dawn",
+		"sun.nope", "moon.nope", "season.nope", "season.", "sun.DAWN",
+		"sun. dawn", "sun.june_solstice",
 	}
 	for _, input := range invalid {
 		if _, _, err := ParseSelector(input); err == nil {
@@ -51,6 +54,11 @@ func TestParseSelectorCoversGeneratedKeys(t *testing.T) {
 	for key := range c.Moon {
 		if _, _, err := ParseSelector("moon." + key); err != nil {
 			t.Fatalf("generated moon key %q is not accepted: %v", key, err)
+		}
+	}
+	for key := range c.Season {
+		if _, _, err := ParseSelector("season." + key); err != nil {
+			t.Fatalf("generated season key %q is not accepted: %v", key, err)
 		}
 	}
 }
@@ -197,8 +205,9 @@ func TestGetTimeReportsUnavailableEvents(t *testing.T) {
 
 func TestEventSelectors(t *testing.T) {
 	selectors := EventSelectors()
-	if len(selectors) != len(validSunEvents)+len(validMoonEvents) {
-		t.Fatalf("EventSelectors returned %d selectors, want %d", len(selectors), len(validSunEvents)+len(validMoonEvents))
+	wantCount := len(validSunEvents) + len(validMoonEvents) + len(validSeasonEvents)
+	if len(selectors) != wantCount {
+		t.Fatalf("EventSelectors returned %d selectors, want %d", len(selectors), wantCount)
 	}
 	if !sort.StringsAreSorted(selectors) {
 		t.Fatalf("EventSelectors is not sorted: %v", selectors)
@@ -212,7 +221,7 @@ func TestEventSelectors(t *testing.T) {
 	for _, selector := range selectors {
 		seen[selector] = true
 	}
-	if !seen["sun.night"] || !seen["moon.rise"] {
+	if !seen["sun.night"] || !seen["moon.rise"] || !seen["season.solstice"] {
 		t.Fatalf("EventSelectors is missing catalog entries: %v", selectors)
 	}
 }
@@ -315,5 +324,289 @@ func TestMoonCulminations(t *testing.T) {
 	}
 	if diff < 11*time.Hour || diff > 14*time.Hour {
 		t.Fatalf("transit and nadir are %s apart, want roughly half a lunar day", diff)
+	}
+}
+
+func TestNextSeasonUsesUpcomingInstants(t *testing.T) {
+	tests := []struct {
+		name string
+		now  string
+		key  string
+		want string
+	}{
+		{
+			name: "before june solstice", now: "2024-06-01T00:00:00Z",
+			key: "solstice", want: "2024-06-20T20:51:00Z",
+		},
+		{
+			name: "after june solstice", now: "2024-06-21T00:00:00Z",
+			key: "solstice", want: "2024-12-21T09:21:00Z",
+		},
+		{
+			name: "summer solstice after june", now: "2024-06-21T00:00:00Z",
+			key: "summer_solstice", want: "2025-06-21T02:42:00Z",
+		},
+		{
+			name: "winter solstice", now: "2024-06-01T00:00:00Z",
+			key: "winter_solstice", want: "2024-12-21T09:21:00Z",
+		},
+		{
+			name: "autumn equinox", now: "2024-06-01T00:00:00Z",
+			key: "autumn_equinox", want: "2024-09-22T12:44:00Z",
+		},
+		{
+			name: "next spring equinox", now: "2024-06-01T00:00:00Z",
+			key: "spring_equinox", want: "2025-03-20T09:01:00Z",
+		},
+		{
+			name: "before september equinox", now: "2024-06-21T00:00:00Z",
+			key: "equinox", want: "2024-09-22T12:44:00Z",
+		},
+		{
+			name: "after september equinox", now: "2024-09-23T00:00:00Z",
+			key: "equinox", want: "2025-03-20T09:01:00Z",
+		},
+		{
+			name: "after december solstice", now: "2024-12-22T00:00:00Z",
+			key: "solstice", want: "2025-06-21T02:42:00Z",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			now, err := time.Parse(time.RFC3339, tc.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := time.Parse(time.RFC3339, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			c := Init(now, 52.52, 13.4)
+			at, ok := c.Season[tc.key]
+			if !ok {
+				t.Fatalf("season.%s is unavailable", tc.key)
+			}
+			if at.Before(now) {
+				t.Fatalf("season.%s = %s is not upcoming from %s", tc.key, at, now)
+			}
+			if diff := at.Sub(want); diff < -15*time.Minute || diff > 15*time.Minute {
+				t.Fatalf("season.%s = %s, known %s (diff %s)", tc.key, at, want, diff)
+			}
+		})
+	}
+}
+
+func TestSeasonAlwaysPresent(t *testing.T) {
+	tests := []struct {
+		name string
+		date time.Time
+		lat  float64
+		lon  float64
+	}{
+		{name: "ordinary day", date: time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC), lat: 52.52, lon: 13.4},
+		{name: "september equinox", date: time.Date(2024, 9, 22, 0, 0, 0, 0, time.UTC), lat: 52.52, lon: 13.4},
+		{name: "polar night", date: time.Date(2024, 12, 21, 0, 0, 0, 0, time.UTC), lat: 78.22, lon: 15.65},
+		{name: "leap day", date: time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC), lat: -33.87, lon: 151.21},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Init(tc.date, tc.lat, tc.lon)
+			for key := range validSeasonEvents {
+				at, ok := c.Season[key]
+				if !ok {
+					t.Fatalf("season.%s is unavailable on %s", key, tc.date.Format("2006-01-02"))
+				}
+				if !at.After(tc.date) {
+					t.Fatalf("season.%s = %s is not upcoming from %s", key, at, tc.date)
+				}
+			}
+		})
+	}
+}
+
+func TestSeasonIsLocationIndependent(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	equator := Init(date, 0, 0)
+	svalbard := Init(date, 78.22, 15.65)
+
+	for key := range validSeasonEvents {
+		if !equator.Season[key].Equal(svalbard.Season[key]) {
+			t.Fatalf(
+				"season.%s differs by location: %s vs %s",
+				key, equator.Season[key], svalbard.Season[key],
+			)
+		}
+	}
+}
+
+func TestGetTimeReturnsNextSeason(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := Init(date, 52.52, 13.4)
+	for key := range validSeasonEvents {
+		at, err := c.GetTime("season." + key)
+		if err != nil {
+			t.Fatalf("GetTime(season.%s): %v", key, err)
+		}
+		if !at.Equal(c.Season[key]) {
+			t.Fatalf("GetTime(season.%s) = %s, want %s", key, at, c.Season[key])
+		}
+	}
+}
+
+func TestCrossQuarterLongitudes(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := Init(date, 52.52, 13.4)
+
+	targets := map[string]float64{
+		"cross_quarter_spring": 45,
+		"cross_quarter_summer": 135,
+		"cross_quarter_autumn": 225,
+		"cross_quarter_winter": 315,
+	}
+	for key, target := range targets {
+		at, ok := c.Season[key]
+		if !ok {
+			t.Fatalf("season.%s is unavailable", key)
+		}
+		if !at.After(date) {
+			t.Fatalf("season.%s = %s is not upcoming", key, at)
+		}
+		longitude := math.Mod(solarLongitude(at)/radPerDegree, 360)
+		if longitude < 0 {
+			longitude += 360
+		}
+		if diff := math.Abs(longitude - target); diff > 0.01 && math.Abs(diff-360) > 0.01 {
+			t.Fatalf("season.%s longitude = %.4f, want %.0f", key, longitude, target)
+		}
+	}
+}
+
+func TestApsisEventsMatchKnownInstants(t *testing.T) {
+	tests := []struct {
+		name  string
+		start string
+		key   string
+		want  string
+	}{
+		{
+			name: "perihelion 2024", start: "2024-01-01T00:00:00Z",
+			key: "perihelion", want: "2024-01-03T00:39:00Z",
+		},
+		{
+			name: "aphelion 2024", start: "2024-06-01T00:00:00Z",
+			key: "aphelion", want: "2024-07-05T05:06:00Z",
+		},
+		{
+			name: "perihelion 2025", start: "2025-01-01T00:00:00Z",
+			key: "perihelion", want: "2025-01-04T13:28:00Z",
+		},
+		{
+			name: "aphelion 2025", start: "2025-06-01T00:00:00Z",
+			key: "aphelion", want: "2025-07-03T21:55:00Z",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			start, err := time.Parse(time.RFC3339, tc.start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := time.Parse(time.RFC3339, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			c := Init(start, 52.52, 13.4)
+			at, ok := c.Season[tc.key]
+			if !ok {
+				t.Fatalf("season.%s is unavailable", tc.key)
+			}
+			if !at.After(start) {
+				t.Fatalf("season.%s = %s is not upcoming from %s", tc.key, at, start)
+			}
+			if diff := at.Sub(want); diff < -6*time.Hour || diff > 6*time.Hour {
+				t.Fatalf("season.%s = %s, known %s (diff %s)", tc.key, at, want, diff)
+			}
+
+			distance := earthSunDistance(at)
+			for _, offset := range []time.Duration{-6 * time.Hour, 6 * time.Hour} {
+				other := earthSunDistance(at.Add(offset))
+				if tc.key == "perihelion" && other < distance {
+					t.Fatalf("season.perihelion %s is not a distance minimum", at)
+				}
+				if tc.key == "aphelion" && other > distance {
+					t.Fatalf("season.aphelion %s is not a distance maximum", at)
+				}
+			}
+		})
+	}
+}
+
+func TestApsisEventsAreHalfAYearApart(t *testing.T) {
+	date := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	c := Init(date, 52.52, 13.4)
+
+	perihelion := c.Season["perihelion"]
+	aphelion := c.Season["aphelion"]
+	if perihelion.IsZero() || aphelion.IsZero() {
+		t.Fatal("apsis events are unavailable")
+	}
+	separation := aphelion.Sub(perihelion)
+	if separation < 0 {
+		separation = -separation
+	}
+	if separation < 175*24*time.Hour || separation > 190*24*time.Hour {
+		t.Fatalf("perihelion and aphelion are %s apart, want roughly half a year", separation)
+	}
+}
+
+func TestSeasonEventMonths(t *testing.T) {
+	months := map[string]time.Month{
+		"spring_equinox":       time.March,
+		"summer_solstice":      time.June,
+		"autumn_equinox":       time.September,
+		"winter_solstice":      time.December,
+		"cross_quarter_winter": time.February,
+		"cross_quarter_spring": time.May,
+		"cross_quarter_summer": time.August,
+		"cross_quarter_autumn": time.November,
+		"perihelion":           time.January,
+		"aphelion":             time.July,
+	}
+	for _, year := range []int{2000, 2024, 2050} {
+		t.Run(fmt.Sprint(year), func(t *testing.T) {
+			start := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
+			c := Init(start, 52.52, 13.4)
+			for key, month := range months {
+				at, ok := c.Season[key]
+				if !ok {
+					t.Fatalf("season.%s is unavailable from %d", key, year)
+				}
+				if at.Month() != month {
+					t.Fatalf("season.%s = %s, want month %s", key, at, month)
+				}
+			}
+		})
+	}
+}
+
+func TestNextSeasonAcrossYearBoundary(t *testing.T) {
+	now := time.Date(2024, 12, 31, 23, 59, 0, 0, time.UTC)
+	c := Init(now, 52.52, 13.4)
+
+	for key, at := range c.Season {
+		if !at.After(now) {
+			t.Fatalf("season.%s = %s is not upcoming from %s", key, at, now)
+		}
+		if at.After(now.AddDate(1, 0, 2)) {
+			t.Fatalf("season.%s = %s is more than a year away", key, at)
+		}
+	}
+	if got := c.Season["spring_equinox"].Year(); got != 2025 {
+		t.Fatalf("next spring equinox is in %d, want 2025", got)
+	}
+	if got := c.Season["solstice"].Month(); got != time.June {
+		t.Fatalf("next solstice is in %s, want June", got)
 	}
 }

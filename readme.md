@@ -37,6 +37,20 @@ The astro data currently available is listed below.
     "set": "2024-06-01T15:06:45.558685216+02:00",
     "transit": "2024-06-01T08:46:24.127240105+02:00"
   },
+  "season": {
+    "aphelion": "2024-07-05T06:54:27.757320784+02:00",
+    "autumn_equinox": "2024-09-22T14:44:47.145996093+02:00",
+    "cross_quarter_autumn": "2024-11-07T00:21:02.438964843+02:00",
+    "cross_quarter_spring": "2025-05-05T07:58:28.044433593+02:00",
+    "cross_quarter_summer": "2024-08-07T02:10:18.640136718+02:00",
+    "cross_quarter_winter": "2025-02-03T16:11:35.324707031+02:00",
+    "equinox": "2024-09-22T14:44:47.145996093+02:00",
+    "perihelion": "2025-01-04T15:47:04.533236625+02:00",
+    "solstice": "2024-06-20T22:52:02.424316406+02:00",
+    "spring_equinox": "2025-03-20T11:02:37.214355468+02:00",
+    "summer_solstice": "2024-06-20T22:52:02.424316406+02:00",
+    "winter_solstice": "2024-12-21T11:21:36.276855468+02:00"
+  },
   "day": {
     "length": 59391240039680,
     "length_hr": "16h 29m"
@@ -50,15 +64,19 @@ Astrolaunch does not use configuration files. Everything a run needs is supplied
 
 ### Events
 
-An event selector points into the astro data above; the source must be `sun` or `moon`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`.
+An event selector points into the astro data above; the source must be `sun`, `moon`, or `season`. Examples: `sun.dawn`, `sun.rise`, `sun.rise_end`, `sun.set`, `sun.set_start`, `sun.blue_hour`, `sun.blue_hour_end`, `sun.golden_hour`, `sun.nadir`, `moon.rise`, `moon.set`, `moon.transit`, `moon.nadir`, `season.equinox`, `season.solstice`, `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox`, `season.winter_solstice`, `season.perihelion`, `season.aphelion`, `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn`, `season.cross_quarter_winter`.
 
 Blue hour is the interval between -4 and -6 degrees of solar altitude. `sun.blue_hour` is its evening start (the sun falls through -4 degrees) and `sun.blue_hour_end` its morning end (the sun rises through -4 degrees); the other edges are `sun.dusk` and `sun.dawn`. `moon.transit` is the moon's highest altitude of the date and `moon.nadir` its lowest; unlike moonrise and moonset they also exist when the moon stays above or below the horizon all day.
 
-An event that does not happen on a given date and location (an astronomical night in midsummer, a sunrise in polar night) has no time: it is omitted from `calc` output, and `astrolaunch list` prints only the keys that are available for the current date and location.
+The season selectors always report the next upcoming instance relative to the calculation time. `season.equinox` and `season.solstice` are the next of either kind; `season.spring_equinox`, `season.summer_solstice`, `season.autumn_equinox` and `season.winter_solstice` are the next specific cardinal point (northern-hemisphere naming, so the summer solstice is the June one). `season.cross_quarter_spring`, `season.cross_quarter_summer`, `season.cross_quarter_autumn` and `season.cross_quarter_winter` are the astronomical midpoints between them, at 45-degree steps, which fall a few days after the traditional fixed dates. `season.perihelion` and `season.aphelion` are Earth's closest and farthest points from the sun. All season events are global instants, independent of the date being calculated and of the location, and are therefore present in every calculation. With `-r`, each day reports the instance upcoming from that day.
+
+Season instants are derived from a truncated VSOP87 solar model. Cardinal points and cross-quarters match published times to within a couple of minutes. Perihelion and aphelion can differ by up to a couple of hours, because the truncated radius series cannot fully resolve the very flat distance extremum; treat those two as close calendar markers rather than precise ephemerides.
+
+A sun or moon event that does not happen on a given date and location (an astronomical night in midsummer, a sunrise in polar night) has no time: it is omitted from `calc` output, and `astrolaunch list` prints only the keys that are available for the current date and location. The season keys are always present.
 
 `calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events. Only the selected events are printed. Without `-e`, every available event is printed.
 
-`-g/--graph` prints an ASCII timeline instead of JSON: every event gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that have no time for the date or location, such as an astronomical night in summer, are not drawn; they are listed as `unavailable on this date` below the axis when the full catalog or an explicit `-e` requests them.
+`-g/--graph` prints an ASCII timeline instead of JSON: every event gets one row on a shared 00:00-24:00 axis, so the times of the whole day can be compared at a glance. Combine it with `-e` to graph only some events and with `-r` to print one diagram per day. Events that have no time for the date or location, such as an astronomical night in summer, are not drawn; they are listed as `unavailable on this date` below the axis when the full catalog or an explicit `-e` requests them. The next upcoming season events are printed under the diagram as `next season.<event>` (one line per available selector), regardless of the diagram's date.
 
 ### Range
 
@@ -89,6 +107,7 @@ astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun.dawn -e sun.dusk
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -g
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3 -g -e sun.rise -e sun.set
+astrolaunch calc -l 52.5200066:13.404954 -d 20240601 -e season.summer_solstice
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'

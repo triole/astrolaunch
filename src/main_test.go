@@ -171,22 +171,31 @@ func TestFilterCalcEvents(t *testing.T) {
 	dawn := time.Date(2024, 6, 1, 4, 3, 0, 0, time.UTC)
 	dusk := time.Date(2024, 6, 1, 22, 8, 0, 0, time.UTC)
 	rise := time.Date(2024, 6, 1, 0, 33, 0, 0, time.UTC)
+	equinox := time.Date(2024, 9, 22, 12, 44, 0, 0, time.UTC)
+	solstice := time.Date(2024, 12, 21, 9, 21, 0, 0, time.UTC)
 	c := calc.Calc{
-		Sun:  map[string]time.Time{"dawn": dawn, "dusk": dusk},
-		Moon: map[string]time.Time{"rise": rise},
+		Sun:    map[string]time.Time{"dawn": dawn, "dusk": dusk},
+		Moon:   map[string]time.Time{"rise": rise},
+		Season: map[string]time.Time{"equinox": equinox, "solstice": solstice},
 	}
 
-	got := filterCalcEvents(c, []string{"sun.dawn", "moon.rise", "sun.night"})
+	got := filterCalcEvents(c, []string{"sun.dawn", "moon.rise", "season.solstice", "sun.night"})
 	if len(got.Sun) != 1 || !got.Sun["dawn"].Equal(dawn) {
 		t.Fatalf("filtered sun = %v, want only dawn", got.Sun)
 	}
 	if len(got.Moon) != 1 || !got.Moon["rise"].Equal(rise) {
 		t.Fatalf("filtered moon = %v, want only rise", got.Moon)
 	}
+	if len(got.Season) != 1 || !got.Season["solstice"].Equal(solstice) {
+		t.Fatalf("filtered season = %v, want only solstice", got.Season)
+	}
 
 	all := filterCalcEvents(c, nil)
-	if len(all.Sun) != 2 || len(all.Moon) != 1 {
-		t.Fatalf("unfiltered calc = sun %d/moon %d, want 2/1", len(all.Sun), len(all.Moon))
+	if len(all.Sun) != 2 || len(all.Moon) != 1 || len(all.Season) != 2 {
+		t.Fatalf(
+			"unfiltered calc = sun %d/moon %d/season %d, want 2/1/2",
+			len(all.Sun), len(all.Moon), len(all.Season),
+		)
 	}
 }
 
@@ -222,12 +231,63 @@ func TestCalcEventFilterCLI(t *testing.T) {
 	}
 }
 
+func TestCalcAlwaysPrintsNextSeason(t *testing.T) {
+	const helperEnv = "ASTROLAUNCH_CALC_SEASON_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcAlwaysPrintsNextSeason$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+
+	var got calc.Calc
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("calc stdout is not a calculation: %v\n%s", err, out)
+	}
+	for key, want := range map[string]string{
+		"equinox":         "2024-09-22",
+		"solstice":        "2024-06-20",
+		"summer_solstice": "2024-06-20",
+		"winter_solstice": "2024-12-21",
+		"autumn_equinox":  "2024-09-22",
+		"spring_equinox":  "2025-03-20",
+	} {
+		at, ok := got.Season[key]
+		if !ok {
+			t.Fatalf("season.%s is missing on an ordinary day", key)
+		}
+		if date := at.Format("2006-01-02"); date != want {
+			t.Fatalf("season.%s = %s, want %s", key, date, want)
+		}
+	}
+	for _, key := range []string{
+		"perihelion", "aphelion",
+		"cross_quarter_spring", "cross_quarter_summer",
+		"cross_quarter_autumn", "cross_quarter_winter",
+	} {
+		if _, ok := got.Season[key]; !ok {
+			t.Fatalf("season.%s is missing on an ordinary day", key)
+		}
+	}
+}
+
 func TestCalcGraphCLI(t *testing.T) {
 	const helperEnv = "ASTROLAUNCH_CALC_GRAPH_HELPER"
 	if os.Getenv(helperEnv) == "1" {
 		os.Args = []string{
 			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
 			"-g", "-e", "sun.dawn", "-e", "sun.dusk", "-e", "sun.night",
+			"-e", "season.solstice",
 		}
 		main()
 		os.Exit(0)
@@ -259,6 +319,12 @@ func TestCalcGraphCLI(t *testing.T) {
 	}
 	if !strings.Contains(text, "unavailable on this date: sun.night") {
 		t.Fatalf("graph does not report the unavailable event:\n%s", text)
+	}
+	if !strings.Contains(text, "next season.solstice") {
+		t.Fatalf("graph does not show the next requested season event:\n%s", text)
+	}
+	if strings.Contains(text, "next season.equinox") {
+		t.Fatalf("graph shows a season event excluded by the filter:\n%s", text)
 	}
 }
 
