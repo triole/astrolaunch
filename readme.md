@@ -50,6 +50,8 @@ An event selector points into the astro data above; the source must be `sun` or 
 
 An event that does not happen on a given date and location (an astronomical night in midsummer, a sunrise in polar night) has no time: it is omitted from `calc` output, and `astrolaunch list` prints only the keys that are available for the current date and location.
 
+`calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events. Only the selected events are printed. Without `-e`, every available event is printed.
+
 ### Range
 
 `-p/--pre` is how long before the event a command may run, and `-q/--post` is how long after it may still run. Values are duration strings such as `1h`, `30m`, or `120s`. Defaults are `2m` and `5m`.
@@ -76,6 +78,7 @@ Live calculations derive their calendar date from the configured longitude (`lon
 # calc diff and print, optionally for N consecutive days (default 1, at most 3660)
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3
+astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun.dawn -e sun.dusk
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'

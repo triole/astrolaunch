@@ -34,9 +34,10 @@ type cliOptions struct {
 	ExecTimeout string  `help:"timeout for each executed command" short:"t" default:"120s"`
 
 	Calc struct {
-		Date     string `help:"print astro calculation for a certain date, format: YYYYMMDD" short:"d"`
-		Range    int    `help:"range of days, astro calculation for multiple days" short:"r"`
-		Location string `help:"location as lat:lon; defaults to the system timezone" short:"l"`
+		Date     string   `help:"print astro calculation for a certain date, format: YYYYMMDD" short:"d"`
+		Range    int      `help:"range of days, astro calculation for multiple days" short:"r"`
+		Event    []string `help:"astro event to print, repeatable (default: all available events)" short:"e"`
+		Location string   `help:"location as lat:lon; defaults to the system timezone" short:"l"`
 	} `cmd:"" help:"print astro calculation for a certain date"`
 
 	Exec struct {

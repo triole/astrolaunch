@@ -73,7 +73,7 @@ func main() {
 		}
 		cnf.Content.Location.Lat = lat
 		cnf.Content.Location.Lon = lon
-		lg.Info(
+		lg.Debug(
 			"no location given, using system timezone",
 			map[string]any{"lat": lat, "lon": lon, "source": source},
 		)
@@ -84,6 +84,9 @@ func main() {
 	case "calc":
 		if err := validateCalcRange(cli.Calc.Range); err != nil {
 			lg.Fatal("invalid range", map[string]any{"error": err, "value": cli.Calc.Range})
+		}
+		if err := validateCalcEvents(cli.Calc.Event); err != nil {
+			lg.Fatal("invalid event", map[string]any{"error": err, "value": cli.Calc.Event})
 		}
 		count := cli.Calc.Range
 		if count < 1 {
@@ -114,7 +117,7 @@ func main() {
 					cnf.Now.Local, cnf.Content.Location.Lat, cnf.Content.Location.Lon,
 				)
 			}
-			res = append(res, clc)
+			res = append(res, filterCalcEvents(clc, cli.Calc.Event))
 		}
 		var printErr error
 		if count == 1 {
@@ -363,12 +366,52 @@ func validateExecEvents(events []string) error {
 	if len(events) == 0 {
 		return errors.New("no event given, use --event")
 	}
+	return validateSelectors(events)
+}
+
+// validateCalcEvents checks the optional calc event filter. Unlike exec, an
+// empty list is valid and prints every available event.
+func validateCalcEvents(events []string) error {
+	return validateSelectors(events)
+}
+
+func validateSelectors(events []string) error {
 	for _, event := range events {
 		if _, _, err := calc.ParseSelector(event); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// filterCalcEvents keeps only the selected astro events in a calculation. The
+// selectors are validated before the calculation runs; an event without a time
+// for the date stays absent, as it is in unfiltered calc output.
+func filterCalcEvents(c calc.Calc, selectors []string) calc.Calc {
+	if len(selectors) == 0 {
+		return c
+	}
+	sun := make(map[string]time.Time, len(c.Sun))
+	moon := make(map[string]time.Time, len(c.Moon))
+	for _, selector := range selectors {
+		source, event, err := calc.ParseSelector(selector)
+		if err != nil {
+			continue
+		}
+		switch source {
+		case "sun":
+			if at, ok := c.Sun[event]; ok {
+				sun[event] = at
+			}
+		case "moon":
+			if at, ok := c.Moon[event]; ok {
+				moon[event] = at
+			}
+		}
+	}
+	c.Sun = sun
+	c.Moon = moon
+	return c
 }
 
 // calcForNow calculates events for the location-local calendar date of now,

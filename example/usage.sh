@@ -3,6 +3,7 @@
 # calc diff and print
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112
 astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -r 3
+astrolaunch calc -l 52.5200066:13.404954 -d 20241112 -e sun.dawn -e sun.dusk
 
 # execute commands given as cli args; repeat --cmd for multiple operations
 astrolaunch exec -l 52.5200066:13.404954 -e sun.dawn -p 1m -q 2h --cmd 'ls -la /tmp'

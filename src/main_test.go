@@ -1,6 +1,7 @@
 package main
 
 import (
+	"astrolaunch/src/calc"
 	"astrolaunch/src/logger"
 	"bytes"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCloseFailure(t *testing.T) {
@@ -162,6 +164,61 @@ func TestCalcStdoutIsJSONWithoutLocation(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "no location given") {
 		t.Fatalf("fallback log was not written to stderr: %q", stderr.String())
+	}
+}
+
+func TestFilterCalcEvents(t *testing.T) {
+	dawn := time.Date(2024, 6, 1, 4, 3, 0, 0, time.UTC)
+	dusk := time.Date(2024, 6, 1, 22, 8, 0, 0, time.UTC)
+	rise := time.Date(2024, 6, 1, 0, 33, 0, 0, time.UTC)
+	c := calc.Calc{
+		Sun:  map[string]time.Time{"dawn": dawn, "dusk": dusk},
+		Moon: map[string]time.Time{"rise": rise},
+	}
+
+	got := filterCalcEvents(c, []string{"sun.dawn", "moon.rise", "sun.night"})
+	if len(got.Sun) != 1 || !got.Sun["dawn"].Equal(dawn) {
+		t.Fatalf("filtered sun = %v, want only dawn", got.Sun)
+	}
+	if len(got.Moon) != 1 || !got.Moon["rise"].Equal(rise) {
+		t.Fatalf("filtered moon = %v, want only rise", got.Moon)
+	}
+
+	all := filterCalcEvents(c, nil)
+	if len(all.Sun) != 2 || len(all.Moon) != 1 {
+		t.Fatalf("unfiltered calc = sun %d/moon %d, want 2/1", len(all.Sun), len(all.Moon))
+	}
+}
+
+func TestCalcEventFilterCLI(t *testing.T) {
+	const helperEnv = "ASTROLAUNCH_CALC_EVENT_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		os.Args = []string{
+			"astrolaunch", "calc", "-l", "52.5200066:13.404954", "-d", "20240601",
+			"-e", "sun.dawn", "-e", "moon.rise",
+		}
+		main()
+		os.Exit(0)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCalcEventFilterCLI$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("calc helper failed: %v\n%s", err, stderr.String())
+	}
+
+	var got calc.Calc
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("calc stdout is not a calculation: %v\n%s", err, out)
+	}
+	if len(got.Sun) != 1 || got.Sun["dawn"].IsZero() {
+		t.Fatalf("calc sun = %v, want only dawn", got.Sun)
+	}
+	if len(got.Moon) != 1 || got.Moon["rise"].IsZero() {
+		t.Fatalf("calc moon = %v, want only rise", got.Moon)
 	}
 }
 

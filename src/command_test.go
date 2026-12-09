@@ -257,6 +257,60 @@ func TestExecEventFlag(t *testing.T) {
 	}
 }
 
+func TestCalcEventFlag(t *testing.T) {
+	old := cli
+	t.Cleanup(func() { cli = old })
+
+	tests := []struct {
+		name    string
+		args    []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "repeated",
+			args: []string{"calc", "--event", "sun.dawn", "--event", "sun.dusk"},
+			want: []string{"sun.dawn", "sun.dusk"},
+		},
+		{
+			name: "short alias",
+			args: []string{"calc", "-e", "sun.dawn", "-e", "moon.rise"},
+			want: []string{"sun.dawn", "moon.rise"},
+		},
+		{
+			name: "comma separated",
+			args: []string{"calc", "--event", "sun.dawn,sun.dusk"},
+			want: []string{"sun.dawn", "sun.dusk"},
+		},
+		{
+			name:    "missing value",
+			args:    []string{"calc", "--event"},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cli = old
+			cli.Calc.Event = nil
+			parser := kong.Must(&cli)
+			_, err := parser.Parse(tc.args)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("Parse(%q) succeeded, want error", tc.args)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse(%q) error: %v", tc.args, err)
+			}
+			if !slices.Equal(cli.Calc.Event, tc.want) {
+				t.Fatalf("Event = %#v, want %#v", cli.Calc.Event, tc.want)
+			}
+		})
+	}
+}
+
 func TestExecCmdFlag(t *testing.T) {
 	old := cli
 	t.Cleanup(func() { cli = old })
