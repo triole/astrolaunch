@@ -56,14 +56,14 @@ The astro data currently available is listed below.
     "libration_latitude_min": "2024-06-08T14:50:42.629496387+02:00",
     "libration_longitude_max": "2024-06-08T15:40:19.157469048+02:00",
     "libration_longitude_min": "2024-06-20T21:02:38.752042714+02:00",
-    "nadir": "2024-06-01T20:58:44.075945469+02:00",
+    "nadir": "2024-06-01T20:58:43.986360462+02:00",
     "new": "2024-06-06T14:38:52.507324218+02:00",
     "node_north": "2024-06-02T05:08:56.242675781+02:00",
     "node_south": "2024-06-15T22:19:24.660644531+02:00",
     "perigee": "2024-06-02T09:20:13.0612917+02:00",
     "rise": "2024-06-01T02:33:58.911536519+02:00",
     "set": "2024-06-01T15:06:45.558685216+02:00",
-    "transit": "2024-06-01T08:46:24.069661151+02:00"
+    "transit": "2024-06-01T08:46:24.127240105+02:00"
   },
   "season": {
     "aphelion": "2024-07-05T06:54:27.757320784+02:00",
@@ -101,6 +101,8 @@ The season selectors always report the next upcoming instance relative to the ca
 
 Season instants are derived from a truncated VSOP87 solar model. Cardinal points and cross-quarters match published times to within a couple of minutes. Perihelion and aphelion can differ by up to a couple of hours, because the truncated radius series cannot fully resolve the very flat distance extremum; treat those two as close calendar markers rather than precise ephemerides.
 
+Sun threshold events are located from solar-altitude crossings and refined to a second. The search samples at ten-minute intervals and rescans short near-tangent windows at ten-second resolution. Lunar extrema and node crossings are sampled at ten-minute intervals and likewise refined to a second. These sampling intervals are implementation limits, not rounding of the reported timestamps.
+
 Every selector is always present in `calc` output. When an event does not happen on the calculated date and location (an astronomical night in midsummer, a sunrise in polar night), its value is the next occurrence after the calculation time; the date in the value tells you which day it belongs to. `astrolaunch list` therefore always prints the full catalog.
 
 `calc` takes the same `-e/--event` selectors as `exec`; repeat the flag for multiple events or sources. Only the selected events are printed. Without `-e`, every event is printed.
@@ -128,6 +130,8 @@ Commands are given with `--cmd`. Repeat `--cmd` to run multiple commands as sepa
 `-l lat:lon` supplies the location for `calc`, `exec`, and `list`. If it is omitted, the system timezone is used. Coordinates are validated before use.
 
 Live calculations derive their calendar date from the configured longitude (`lon/15`); this is a solar approximation, not a civil timezone. Use `calc -d` when an exact calendar date is required.
+
+Timestamps are rendered in the host's local timezone. `-l` changes the calculation location, not the display timezone, so for a location far from the host zone an individual row can carry a different local date than the calculation-day header used by the table and graph.
 
 ## Usage examples
 
